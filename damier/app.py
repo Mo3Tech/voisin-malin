@@ -1,0 +1,377 @@
+"""Relie le moteur, la découverte, la surveillance et ce qui est gardé sur le disque."""
+import ipaddress
+import json
+import os
+import sys
+import threading
+import time
+from collections import Counter, deque
+from pathlib import Path
+
+from . import capture, discover, programs
+from .engine import Engine
+from .packets import LINK_RAW, decode
+
+
+def data_dir():
+    if os.environ.get("DAMIER_DOSSIER"):
+        return Path(os.environ["DAMIER_DOSSIER"])
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Damier"
+    return Path.home() / ".damier"
+
+
+class App:
+    def __init__(self, folder=None, demo=False):
+        self.file = Path(folder or data_dir()) / "appareils.json"
+        self.demo = demo
+        self.engine = Engine(self.seen)
+        self.lock = self.engine.lock      # un seul verrou : capture et analyse se croisent
+        self.saved = self._load()
+        self.devices = self.saved["devices"]            # clé : MAC, ou IP à défaut
+        self.baseline = bool(self.devices)
+        self.net, self.prefer, self.from_file = {}, "", False
+        self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0}
+        self.stop_capture = threading.Event()
+        self.scan_state = {"on": False, "text": "", "done": 0, "total": 0, "last": None, "error": ""}
+        self.monitor_state = {"on": False, "verdict": "", "level": "", "history": deque(maxlen=720), "outages": []}
+        self.stop_monitor = threading.Event()
+        self.auto_scan = False
+        threading.Thread(target=self._auto, daemon=True).start()
+
+    # ---- disque ----
+    def _load(self):
+        base = {"consent": False, "devices": {}}
+        if self.demo:
+            return base
+        try:
+            got = json.loads(self.file.read_text("utf-8"))
+            if isinstance(got.get("devices"), dict):
+                base.update(got)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, AttributeError):
+            try:                          # fichier abîmé : on le met de côté, on ne l'écrase pas
+                self.file.replace(self.file.with_suffix(".abime"))
+            except OSError:
+                pass
+        return base
+
+    def save(self):
+        if self.demo:
+            return
+        with self.lock:
+            body = json.dumps(self.saved, ensure_ascii=False, indent=1)
+            try:
+                self.file.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.file.with_suffix(".tmp")
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with open(fd, "w", encoding="utf-8") as f:
+                    f.write(body)
+                tmp.replace(self.file)
+            except OSError as e:
+                self.scan_state["error"] = "Impossible d'enregistrer les appareils : %s" % e
+
+    def consent(self):
+        self.saved["consent"] = True
+        self.save()
+
+    def refresh_network(self):
+        if not self.demo:
+            self.net = discover.network_info(self.prefer)
+        self.engine.local_ips = {self.net["ip"]}
+        self.engine.quiet_sources = {self.net["ip"]}
+        self.engine.gateway = self.net["gateway"]
+        return self.net
+
+    # ---- appareils ----
+    def seen(self, ip, mac, name=""):
+        """Appelé pour chaque appareil observé, par l'analyse ou par la capture."""
+        if ":" in ip or not self._inside(ip):
+            return None
+        now = time.time()
+        with self.lock:
+            key = mac or ip
+            d = self.devices.get(key)
+            if d is None:
+                if len(self.devices) >= 5000:
+                    return None
+                d = self.devices[key] = {"key": key, "mac": mac, "first": now, "name": "", "label": "",
+                                         "trusted": not self.baseline, "ports": None}
+                if self.baseline:
+                    self.engine.alert(("nouveau", key), "moyen", "Nouvel appareil : %s" % (name or ip),
+                                      "Cet appareil n'avait jamais été vu sur ce réseau." +
+                                      (" Son adresse MAC est aléatoire : c'est souvent un téléphone déjà connu "
+                                       "qui a changé d'adresse." if discover.private_mac(mac) else ""),
+                                      "Si vous le reconnaissez, marquez-le comme connu. Sinon, changez le mot "
+                                      "de passe du Wi-Fi.", "%s, MAC %s" % (ip, mac or "inconnue"))
+            d["ip"], d["last"] = ip, now
+            if name:
+                d["name"] = name
+            return d
+
+    def _inside(self, ip):
+        if not self.net:
+            return False
+        return ipaddress.ip_address(ip) in ipaddress.ip_network(self.net["subnet"])
+
+    def list_devices(self):
+        with self.lock:
+            rows = []
+            for d in self.devices.values():
+                if not self._inside(d.get("ip", "0.0.0.0")):
+                    continue
+                rows.append(dict(d, private=discover.private_mac(d["mac"]),
+                                 me=d["ip"] == self.net["ip"], gateway=d["ip"] == self.net["gateway"],
+                                 online=time.time() - d["last"] < 900,
+                                 kind=guess_kind(d, self.net),
+                                 traffic=self.engine.talkers.get(d["ip"], 0)))
+        return sorted(rows, key=lambda d: tuple(int(x) for x in d["ip"].split(".")))
+
+    def edit_device(self, key, label=None, trusted=None):
+        with self.lock:
+            d = self.devices[key]
+            if label is not None:
+                d["label"] = str(label)[:80]
+            if trusted is not None:
+                d["trusted"] = bool(trusted)
+                if trusted:
+                    with self.engine.lock:
+                        self.engine.alerts.pop(("nouveau", key), None)
+        self.save()
+
+    def scan(self, wait=False):
+        with self.lock:
+            if self.scan_state["on"]:
+                return
+            self.scan_state.update(on=True, error="", text="Recherche des appareils", done=0, total=0)
+        t = threading.Thread(target=self._scan, daemon=True)
+        t.start()
+        if wait:
+            t.join()
+
+    def _auto(self):
+        """Une analyse toutes les 10 minutes, si l'usager l'a demandé."""
+        while True:
+            time.sleep(5)
+            if self.auto_scan and time.time() - (self.scan_state["last"] or 0) > 600:
+                self.scan()
+
+    def _scan(self):
+        st = self.scan_state
+        try:
+            self.refresh_network()
+            if self.demo:
+                time.sleep(1.5)
+                return
+            hosts, st["range"] = discover.targets(self.net["subnet"], self.net["ip"])
+            found = discover.sweep(hosts, lambda a, b: st.update(done=a, total=b))
+            st["text"] = "Recherche des noms"
+            known = discover.names(list(found))
+            import socket
+            self.seen(self.net["ip"], own_mac(self.net), socket.gethostname())
+            for ip, hw in found.items():
+                if hw:
+                    self.engine.neighbor(ip, hw, known.get(ip, ""))
+                else:
+                    self.seen(ip, "", known.get(ip, ""))
+            self.baseline = True
+            self.save()
+        except (ValueError, OSError) as e:
+            st["error"] = str(e)
+        finally:
+            st.update(on=False, last=time.time(), text="")
+
+    def check_ports(self, key):
+        d = self.devices[key]
+        found = (d["ports"] or []) if self.demo else discover.scan_ports(d["ip"])
+        d["ports"], d["ports_at"] = found, time.time()
+        for p in found:
+            if p["level"] == "grave":
+                self.engine.alert(("port", key, p["port"]), "grave",
+                                  "%s ouvert sur %s" % (p["service"], d["label"] or d["name"] or d["ip"]),
+                                  p["why"], p["todo"], "%s, port %d" % (d["ip"], p["port"]))
+        self.save()
+        return found
+
+    # ---- capture ----
+    def start_capture(self):
+        with self.lock:
+            if self.capture_state["on"]:
+                return
+            self.refresh_network()
+            if self.demo:
+                from . import demo
+                link, read, close = demo.live(self.net)
+            else:
+                link, read, close = capture.open_live(self.net["iface"], self.net["ip"], self.net.get("guid", ""))
+            if self.from_file:
+                self.engine.clear()
+                self.from_file = False
+            self.stop_capture = stop = threading.Event()
+            self.capture_state.update(on=True, error="", lost=0, since=time.time(),
+                                      source=self.net["iface"] or self.net["ip"])
+
+        def loop():
+            check = 0
+            try:
+                while not stop.is_set():
+                    got = read()
+                    if hasattr(read, "lost") and time.time() > check:
+                        self.capture_state["lost"], check = read.lost(), time.time() + 1
+                    if got:
+                        self.engine.add(got[0], got[1], link)
+            except OSError as e:
+                self.capture_state["error"] = "La capture s'est arrêtée : %s" % e
+            finally:
+                try:
+                    close()
+                except OSError:
+                    pass
+                self.capture_state["on"] = False
+        threading.Thread(target=loop, daemon=True).start()
+        if self.demo:
+            self.engine.programs = {("TCP", p): "navigateur" for p in range(49152, 65001)}
+        else:
+            threading.Thread(target=self._watch, args=(stop, link), daemon=True).start()
+
+    def _watch(self, stop, link):
+        """Toutes les 5 secondes : programmes actifs et, sans Npcap, table ARP du système."""
+        while not stop.is_set():
+            self.engine.programs = programs.owners()
+            if link == LINK_RAW:
+                for ip, hw in discover.arp_table().items():
+                    self.engine.neighbor(ip, hw)
+            stop.wait(5)
+
+    def end_capture(self):
+        self.stop_capture.set()
+
+    def open_file(self, data, name):
+        self.end_capture()
+        packets = list(capture.read_file(data))
+        if not packets:
+            raise capture.CaptureError("Ce fichier ne contient aucun paquet.")
+        deadline = time.time() + 3
+        while self.capture_state["on"] and time.time() < deadline:
+            time.sleep(0.05)
+        self.engine.clear()
+        self.engine.local_ips, self.from_file, self.engine.programs = main_host(packets), True, {}
+        # un fichier vient souvent d'un autre réseau : il ne modifie pas la liste d'appareils
+        keep, self.engine.on_neighbor = self.engine.on_neighbor, lambda *a: None
+        try:
+            for ts, raw, full, link in packets:
+                self.engine.add(ts, raw, link, full)
+        finally:
+            self.engine.on_neighbor = keep
+        self.capture_state.update(source=name, error="", since=None, lost=0)
+
+    # ---- santé de la connexion ----
+    def start_monitor(self, every=5):
+        if self.monitor_state["on"]:
+            return
+        self.refresh_network()
+        self.stop_monitor = stop = threading.Event()
+        self.monitor_state["on"] = True
+
+        def loop():
+            while not stop.is_set():
+                self.measure()
+                stop.wait(every)
+            self.monitor_state["on"] = False
+        threading.Thread(target=loop, daemon=True).start()
+
+    def measure(self):
+        if self.demo:
+            from . import demo
+            gate, net, dns = demo.health()
+        else:
+            gw = self.net["gateway"]
+            gate = discover.ping(gw) if gw else None
+            if gate is None and gw:      # certains routeurs ignorent le ping
+                gate = discover.tcp_probe(gw, 80, 1) or discover.tcp_probe(gw, 53, 1)
+            net = discover.tcp_probe("1.1.1.1", 443) or discover.tcp_probe("8.8.8.8", 443)
+            servers = self.net["dns"][:2]
+            dns = next((ms for ms in map(discover.dns_probe, servers) if ms is not None), None)
+        self.record(time.time(), gate, net, dns)
+
+    def record(self, now, gate, net, dns):
+        st = self.monitor_state
+        verdict, level = judge(gate, net, dns)
+        st["history"].append([now, gate, net, dns])
+        old = st["level"]
+        st["verdict"], st["level"] = verdict, level
+        if level == "panne":
+            if old != "panne":
+                st["outages"].append({"start": now, "end": None, "cause": verdict})
+                del st["outages"][:-100]
+        elif st["outages"] and st["outages"][-1]["end"] is None:
+            st["outages"][-1]["end"] = now
+
+
+def judge(gate, net, dns):
+    """D'où vient le problème ? L'ordre compte : du plus proche au plus loin."""
+    if net is None and gate is None:
+        return "Le routeur ne répond pas. Le problème est chez vous : Wi-Fi, câble ou routeur.", "panne"
+    if net is None:
+        return "Le routeur répond, mais pas Internet. Le problème vient du fournisseur ou du modem.", "panne"
+    if dns is None:
+        return "Internet répond, mais pas le serveur DNS. Les sites ne s'ouvriront pas par leur nom.", "panne"
+    if gate is not None and gate > 100:
+        return "Le routeur répond lentement. Regardez le Wi-Fi ou un appareil qui prend toute la bande.", "lent"
+    if net > 250:
+        return "Internet répond lentement, alors que le réseau local va bien.", "lent"
+    return "Tout répond normalement.", "bon"
+
+
+def guess_kind(d, net):
+    """Type probable d'après les ports et le nom. Une supposition, jamais une certitude."""
+    opened = {p["port"] for p in d["ports"] or []}
+    name = (d["label"] or d["name"]).lower()
+    if d["ip"] == net["gateway"]:
+        return "Routeur"
+    if d["ip"] == net["ip"]:
+        return "Cet ordinateur"
+    if opened & {9100, 515, 631}:
+        return "Imprimante"
+    if 554 in opened:
+        return "Caméra"
+    if 88 in opened and 389 in opened:
+        return "Contrôleur de domaine"
+    if opened & {1433, 3306, 5432, 2049, 27017}:
+        return "Serveur"
+    for words, kind in ((("iphone", "ipad", "android", "phone", "galaxy", "pixel"), "Mobile"),
+                        (("print", "imprim"), "Imprimante"), (("cam",), "Caméra"), (("nas", "serv"), "Serveur"),
+                        (("tv", "roku", "chromecast"), "Télévision")):
+        if any(w in name for w in words):
+            return kind
+    if 135 in opened or 3389 in opened:
+        return "Ordinateur Windows"
+    return "Mobile ou machine virtuelle" if discover.private_mac(d["mac"]) and not opened else ""
+
+
+def main_host(packets):
+    """L'appareil au centre d'une capture : l'adresse privée la plus présente."""
+    seen = Counter()
+    for ts, raw, full, link in packets[:3000]:
+        p = decode(raw, link)
+        if p.sport is not None:
+            seen.update((p.src, p.dst))
+    for ip, _ in seen.most_common():
+        addr = ipaddress.ip_address(ip)
+        if addr.is_private and not addr.is_multicast and not ip.endswith(".255"):
+            return {ip}
+    return set()
+
+
+def own_mac(net):
+    if sys.platform.startswith("linux"):
+        try:
+            return Path("/sys/class/net/%s/address" % net["iface"]).read_text().strip()
+        except OSError:
+            return ""
+    import uuid
+    node = uuid.getnode()
+    if node >> 40 & 1:                   # valeur au hasard : la vraie MAC est introuvable
+        return ""
+    return ":".join("%02x" % (node >> s & 255) for s in range(40, -8, -8))
