@@ -8,15 +8,15 @@ import threading
 import time
 import unittest
 
-from demon import demo as d
-from demon.app import App, judge
-from demon.capture import CaptureError, read_file, write_pcap
-from demon.discover import targets
-from demon.engine import Engine
-from demon.filters import FilterError, compile_filter
-from demon.packets import decode, dns_name
-from demon.report import devices_csv, html_report
-from demon.server import Server
+from voisin import demo as d
+from voisin.app import App, judge
+from voisin.capture import CaptureError, read_file, write_pcap
+from voisin.discover import targets
+from voisin.engine import Engine
+from voisin.filters import FilterError, compile_filter
+from voisin.packets import decode, dns_name
+from voisin.report import devices_csv, html_report
+from voisin.server import Server
 
 ME, GW, OUT = "192.168.1.20", "192.168.1.1", "203.0.113.10"
 
@@ -158,7 +158,7 @@ class Memory(unittest.TestCase):
         self.assertIn("Plusieurs serveurs DHCP répondent", self.titles())
 
     def test_packet_lookup_after_eviction(self):
-        from demon import engine
+        from voisin import engine
         old, engine.MAX_PACKETS = engine.MAX_PACKETS, 10
         try:
             self.feed(*[d.tcp(ME, 1, OUT, i, 2) for i in range(1, 31)])
@@ -171,7 +171,7 @@ class Memory(unittest.TestCase):
 class Extras(unittest.TestCase):
     def test_http_files(self):
         import gzip
-        from demon.files import http_files
+        from voisin.files import http_files
         e, zipped = Engine(), gzip.compress(b"texte")
         ask = b"GET /a/page.txt HTTP/1.1\r\nHost: x\r\n\r\nGET /../b.bin?x=1 HTTP/1.1\r\nHost: x\r\n\r\n"
         ans = (b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n" % len(zipped)
@@ -192,14 +192,14 @@ class Extras(unittest.TestCase):
         self.assertAlmostEqual(s["dns_ms"], 30, places=1)
 
     def test_windows_programs(self):
-        from demon.programs import parse_lsof, parse_windows
+        from voisin.programs import parse_lsof, parse_windows
         net = "\n  TCP    192.168.1.20:5000   1.2.3.4:443   ESTABLISHED   77\n  UDP    [::]:5353   *:*    88\n"
         self.assertEqual(parse_windows(net, '"navigateur.exe","77","Console","1","9 K"\n"svc.exe","88","S","0","1 K"'),
                          {("TCP", 5000): "navigateur.exe", ("UDP", 5353): "svc.exe"})
         self.assertEqual(parse_lsof("p1\ncSafari\nf3\nPTCP\nn1.1.1.1:50->2.2.2.2:443"), {("TCP", 50): "Safari"})
 
     def test_rotation(self):
-        from demon.capture import PcapFile
+        from voisin.capture import PcapFile
         with tempfile.TemporaryDirectory() as t:
             f = PcapFile(os.path.join(t, "x.pcap"), 1, 1000, 2)
             for i in range(50):
@@ -247,6 +247,12 @@ class Application(unittest.TestCase):
         self.assertIn("fournisseur", judge(2, None, None)[0])
         self.assertIn("DNS", judge(2, 20, None)[0])
         self.assertEqual(judge(None, 20, 9)[1], "bon")
+        self.assertIn("vient du PC", judge(None, None, None, False)[0])
+
+    def test_maker(self):
+        from voisin.discover import maker
+        self.assertIn("Microsoft", maker("00:15:5d:01:02:03"))
+        self.assertEqual([maker("da:a1:19:00:00:3c"), maker("")], ["", ""])      # MAC aléatoire, MAC inconnue
 
     def test_public_range_is_refused(self):
         with self.assertRaises(ValueError):
@@ -281,7 +287,7 @@ class Web(unittest.TestCase):
         return r.status, data
 
     def test_quits_with_window(self):
-        from demon.windows import quit_with_window
+        from voisin.windows import quit_with_window
         s = Server(self.app, 0)
         self.addCleanup(s.server_close)
         t = threading.Thread(target=s.serve_forever, daemon=True)
@@ -304,8 +310,8 @@ class Web(unittest.TestCase):
         def read():
             return (time.time(), frames.pop()) if frames else time.sleep(0.01)
         app = App(folder=tempfile.mkdtemp())
-        app.refresh_network = lambda: app.net.update(ip=ME, iface="x")
-        with mock.patch("demon.app.capture.open_live", return_value=(101, read, lambda: None)):
+        app.refresh_network = lambda: app.net.update(ip=ME, iface="x", subnet="192.168.1.0/24")
+        with mock.patch("voisin.app.capture.open_live", return_value=(101, read, lambda: None)):
             app.start_capture()
             for _ in range(200):
                 if app.capture_state["one_way"]:

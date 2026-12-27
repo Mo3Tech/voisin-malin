@@ -1,4 +1,4 @@
-"""Ligne de commande de Démon."""
+"""Ligne de commande de Voisin Malin."""
 import argparse
 import json
 import os
@@ -10,15 +10,15 @@ from .app import App, data_dir
 from .filters import FilterError, compile_filter
 from .packets import decode
 
-WINDOW = sys.platform == "win32" and getattr(sys, "frozen", False)      # demon.exe
+WINDOW = sys.platform == "win32" and getattr(sys, "frozen", False)      # voisin-malin.exe
 
 
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):       # terminal Windows : accents sans plantage
             stream.reconfigure(errors="replace")
-    ap = argparse.ArgumentParser(prog="demon", description="Analyseur de réseau local, gratuit et open source.")
-    ap.add_argument("--version", action="version", version="Démon " + __version__)
+    ap = argparse.ArgumentParser(prog="voisin", description="Analyseur de réseau local, gratuit et open source.")
+    ap.add_argument("--version", action="version", version="Voisin Malin " + __version__)
     sub = ap.add_subparsers(dest="cmd")
     ui = sub.add_parser("interface", help="ouvrir l'interface (par défaut)")
     for p in (ap, ui):
@@ -26,7 +26,7 @@ def main(argv=None):
         p.add_argument("--demo", action="store_true", default=argparse.SUPPRESS, help="réseau fictif, sans droits spéciaux")
         p.add_argument("--no-browser", action="store_true", default=argparse.SUPPRESS, help="ne pas ouvrir le navigateur")
     sc = sub.add_parser("scan", help="lister les appareils dans le terminal")
-    sc.add_argument("--no-public-ip", action="store_true", help="ne contacter aucun service externe")
+    sc.add_argument("--public-ip", action="store_true", help="demander aussi l'IP publique à api.ipify.org")
     sc.add_argument("--json", action="store_true", help="sortie JSON")
     sc.add_argument("--output", metavar="FICHIER", help="enregistrer le résultat")
     cp = sub.add_parser("capture", help="capturer dans le terminal")
@@ -36,6 +36,7 @@ def main(argv=None):
     cp.add_argument("--rotate", metavar="MO", type=int, default=0, help="nouveau fichier à chaque tranche de MO mégaoctets")
     cp.add_argument("--keep", metavar="N", type=int, default=0, help="avec --rotate, garder seulement les N derniers fichiers")
     for p in (sc, cp):
+        p.add_argument("--autorise", action="store_true", help="je confirme avoir le droit d'analyser ce réseau")
         p.add_argument("--interface", metavar="NOM", default="", help="carte réseau à utiliser")
     rd = sub.add_parser("read", help="lire un fichier pcap ou pcapng")
     rd.add_argument("file")
@@ -44,6 +45,8 @@ def main(argv=None):
     if WINDOW and not args.cmd and not hasattr(args, "demo") and not windows.is_admin() and windows.restart_as_admin():
         return 0
     try:
+        if args.cmd in ("scan", "capture") and not args.autorise:
+            ask_consent()
         return {"scan": scan, "capture": live, "read": read}.get(args.cmd, interface)(args)
     except (capture.CaptureError, FilterError, OSError, ValueError) as e:
         print("Erreur : %s" % e, file=sys.stderr)
@@ -52,6 +55,18 @@ def main(argv=None):
         return 1
     except KeyboardInterrupt:
         return 0
+
+
+def ask_consent():
+    app = App()
+    if app.saved["consent"]:
+        return
+    if not sys.stdin or not sys.stdin.isatty():
+        raise ValueError("Confirmez que vous avez le droit d'analyser ce réseau : ajoutez --autorise.")
+    print("Utilisez Voisin Malin seulement sur un réseau qui vous appartient, ou avec l'accord écrit de son propriétaire.")
+    if input("Avez-vous ce droit ? (oui/non) ").strip().lower() not in ("o", "oui"):
+        raise ValueError("Analyse annulée.")
+    app.consent()
 
 
 def interface(args):
@@ -70,7 +85,7 @@ def interface(args):
         if hasattr(args, "port"):
             raise
         server = Server(app, 0)                  # 8765 déjà pris : port libre au hasard
-    print("Démon est ouvert ici : %s\nGardez cette fenêtre ouverte. Ctrl+C pour arrêter." % server.url, flush=True)
+    print("Voisin Malin est ouvert ici : %s\nGardez cette fenêtre ouverte. Ctrl+C pour arrêter." % server.url, flush=True)
     if not getattr(args, "no_browser", False):
         if WINDOW:
             windows.close_inbound()              # reste possible d'un arrêt brutal
@@ -88,7 +103,7 @@ def interface(args):
 def scan(args):
     net = discover.network_info(args.interface)
     hosts, subnet = discover.targets(net["subnet"], net["ip"])
-    public = None if args.no_public_ip else discover.public_ip() or "indisponible"
+    public = (discover.public_ip() or "indisponible") if args.public_ip else None
     found = discover.sweep(hosts)
     import socket
     from .app import own_mac

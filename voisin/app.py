@@ -15,11 +15,11 @@ from .packets import LINK_RAW, decode
 
 
 def data_dir():
-    if os.environ.get("DEMON_DOSSIER"):
-        return Path(os.environ["DEMON_DOSSIER"])
+    if os.environ.get("VOISIN_DOSSIER"):
+        return Path(os.environ["VOISIN_DOSSIER"])
     if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Demon"
-    return Path.home() / ".demon"
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VoisinMalin"
+    return Path.home() / ".voisin-malin"
 
 
 class App:
@@ -32,7 +32,7 @@ class App:
         self.devices = self.saved["devices"]            # clé : MAC, ou IP à défaut
         self.baseline = bool(self.devices)
         self.net, self.prefer, self.from_file = {}, "", False
-        self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0, "one_way": False}
+        self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0, "one_way": False, "limit": ""}
         self.stop_capture, self.inbound_allowed = threading.Event(), False
         self.scan_state = {"on": False, "text": "", "done": 0, "total": 0, "last": None, "error": ""}
         self.monitor_state = {"on": False, "verdict": "", "level": "", "history": deque(maxlen=720), "outages": []}
@@ -123,6 +123,7 @@ class App:
                 if not self._inside(d.get("ip", "0.0.0.0")):
                     continue
                 rows.append(dict(d, private=discover.private_mac(d["mac"]),
+                                 maker=discover.maker(d["mac"]),
                                  me=d["ip"] == self.net["ip"], gateway=d["ip"] == self.net["gateway"],
                                  online=time.time() - d["last"] < 900,
                                  kind=guess_kind(d, self.net),
@@ -211,7 +212,9 @@ class App:
                 self.from_file = False
             self.stop_capture = stop = threading.Event()
             self.capture_state.update(on=True, error="", lost=0, one_way=False, since=time.time(),
-                                      source=self.net["iface"] or self.net["ip"])
+                                      source=self.net["iface"] or self.net["ip"],
+                                      limit="Npcap n'est pas installé : IPv4 seulement, sans ARP ni IPv6"
+                                      if sys.platform == "win32" and link == LINK_RAW else "")
 
         def loop():
             check, me, sent, received = 0, socket.inet_aton(self.net["ip"] or "0.0.0.0"), 0, 0
@@ -299,18 +302,21 @@ class App:
             from . import demo
             gate, net, dns = demo.health()
         else:
+            if discover.local_ip().startswith(("127.", "169.254.", "0.")):
+                return self.record(time.time(), None, None, None, False)
             gw = self.net["gateway"]
             gate = discover.ping(gw) if gw else None
             if gate is None and gw:      # certains routeurs ignorent le ping
                 gate = discover.tcp_probe(gw, 80, 1) or discover.tcp_probe(gw, 53, 1)
             net = discover.tcp_probe("1.1.1.1", 443) or discover.tcp_probe("8.8.8.8", 443)
             servers = self.net["dns"][:2]
-            dns = next((ms for ms in map(discover.dns_probe, servers) if ms is not None), None)
+            dns = (next((ms for ms in map(discover.dns_probe, servers) if ms is not None), None) if servers
+                   else discover.system_dns_probe())
         self.record(time.time(), gate, net, dns)
 
-    def record(self, now, gate, net, dns):
+    def record(self, now, gate, net, dns, connected=True):
         st = self.monitor_state
-        verdict, level = judge(gate, net, dns)
+        verdict, level = judge(gate, net, dns, connected)
         st["history"].append([now, gate, net, dns])
         old = st["level"]
         st["verdict"], st["level"] = verdict, level
@@ -322,8 +328,11 @@ class App:
             st["outages"][-1]["end"] = now
 
 
-def judge(gate, net, dns):
+def judge(gate, net, dns, connected=True):
     """D'où vient le problème ? L'ordre compte : du plus proche au plus loin."""
+    if not connected:
+        return ("Cet ordinateur n'a pas d'adresse réseau. Le problème vient du PC : Wi-Fi coupé, câble débranché "
+                "ou carte désactivée.", "panne")
     if net is None and gate is None:
         return "Le routeur ne répond pas. Le problème est chez vous : Wi-Fi, câble ou routeur.", "panne"
     if net is None:
@@ -378,6 +387,8 @@ def main_host(packets):
 
 
 def own_mac(net):
+    if net.get("mac"):
+        return net["mac"]
     if sys.platform.startswith("linux"):
         try:
             return Path("/sys/class/net/%s/address" % net["iface"]).read_text().strip()

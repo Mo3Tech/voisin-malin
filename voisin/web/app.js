@@ -32,7 +32,7 @@ async function call(path, body, raw) {
       method: body === undefined ? "GET" : "POST", headers: { "X-Jeton": token },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
-  } catch { throw new Error("Démon est arrêté. Fermez cette page, puis rouvrez-le."); }
+  } catch { throw new Error("Voisin Malin est arrêté. Fermez cette page, puis rouvrez-le."); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Erreur " + r.status);
   return r;
 }
@@ -95,7 +95,7 @@ function drawNetwork() {
   if (focus) $("grid").querySelector(`[data-ip="${focus}"]`)?.focus();
   $("device-title").textContent = devices.length === 1 ? "1 appareil" : devices.length + " appareils";
   $("devices").tBodies[0].replaceChildren(...devices.map(d => h("tr", { tabindex: 0, "aria-selected": String(chosen === d.key), onclick: () => choose(d.key), onkeydown: e => e.key === "Enter" && choose(d.key) },
-    h("td", {}, title(d)), h("td", {}, d.ip), h("td", {}, d.kind), h("td", {}, d.mac || "Inconnue"),
+    h("td", {}, title(d)), h("td", {}, d.ip), h("td", {}, d.kind), h("td", {}, d.mac || "Inconnue"), h("td", {}, d.maker),
     h("td", {}, d.ports ? d.ports.length : "Non testés"), h("td", {}, h("span", { class: "tag " + status(d) }, statusText(d))))));
 }
 function choose(key) { chosen = key; drawNetwork(); drawDevice(); }
@@ -108,7 +108,7 @@ function drawDevice() {
   const testing = h("button", { type: "button", onclick: e => act(async () => { e.target.textContent = "Test en cours"; await call("ports", { key: d.key }); await refresh(); }, e.target).then(() => { if (e.target.isConnected) e.target.textContent = "Tester les ports"; }) }, "Tester les ports");
   box.replaceChildren(
     h("div", { class: "head" }, h("h2", {}, title(d)), h("button", { onclick: () => choose(null) }, "Fermer")),
-    h("p", {}, [d.ip, d.mac && "MAC " + d.mac + (d.private ? " (aléatoire)" : ""), "vu pour la première fois le " + date(d.first)].filter(Boolean).join(", ")),
+    h("p", {}, [d.ip, d.mac && "MAC " + d.mac + (d.private ? " (aléatoire)" : ""), d.maker && "fabricant " + d.maker, "vu pour la première fois le " + date(d.first)].filter(Boolean).join(", ")),
     h("form", { onsubmit: e => { e.preventDefault(); act(async () => { await call("device", { key: d.key, label: name.value.trim() }); await refresh(); }); } },
       h("label", {}, "Nom", name), h("button", {}, "Enregistrer le nom"), testing,
       h("button", { type: "button", onclick: () => act(async () => { await call("device", { key: d.key, trusted: !d.trusted }); await refresh(); }) }, d.trusted ? "Marquer à vérifier" : "Marquer comme connu"),
@@ -138,7 +138,7 @@ function drawTraffic() {
   const t = state.traffic, c = state.capture;
   $("capture").textContent = c.on ? "Arrêter la capture" : "Démarrer la capture"; $("capture").classList.toggle("on", c.on);
   $("iface").disabled = c.on; $("one-way").hidden = !c.one_way;
-  $("source").textContent = c.error || (c.source ? (c.on ? "En direct sur " : "Source : ") + c.source + ", " : "") + t.packets.toLocaleString("fr-CA") + " paquets, " + size(t.bytes) + (t.kept < t.packets ? " (les " + t.kept.toLocaleString("fr-CA") + " derniers gardés)" : "") + (c.lost ? ", " + c.lost.toLocaleString("fr-CA") + " perdus, trop rapides pour être lus" : "");
+  $("source").textContent = c.error || (c.source ? (c.on ? "En direct sur " : "Source : ") + c.source + ", " : "") + t.packets.toLocaleString("fr-CA") + " paquets, " + size(t.bytes) + (t.kept < t.packets ? " (les " + t.kept.toLocaleString("fr-CA") + " derniers gardés)" : "") + (c.lost ? ", " + c.lost.toLocaleString("fr-CA") + " perdus, trop rapides pour être lus" : "") + (c.on && c.limit ? ". " + c.limit : "");
   const peak = Math.max(1, ...t.series.map(r => Math.max(r[1], r[2]))), now = t.series.at(-2) || [0, 0, 0];
   bars($("chart"), t.series.map(r => [r[1], r[2]]), 6, peak);
   $("rate").textContent = t.series.length ? `Reçu ${size(now[1])}/s vers le haut, envoyé ${size(now[2])}/s vers le bas. Sommet : ${size(peak)}/s.` : "Le graphique commence avec la capture.";
@@ -226,7 +226,7 @@ $("file").addEventListener("change", e => act(async () => {
 
 async function save(path, name) {
   const r = await call(path), url = URL.createObjectURL(await r.blob());
-  h("a", { href: url, download: name || /filename="(.+)"/.exec(r.headers.get("Content-Disposition"))?.[1] || "demon" }).click();
+  h("a", { href: url, download: name || /filename="(.+)"/.exec(r.headers.get("Content-Disposition"))?.[1] || "voisin-malin" }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 for (const b of document.querySelectorAll("[data-save]")) b.addEventListener("click", () => act(() => save(b.dataset.save === "pcap" ? "pcap?filtre=" + encodeURIComponent(filter) : b.dataset.save), b));
@@ -257,7 +257,7 @@ function drawAlerts() {
   if (key === alertsDrawn) return;
   alertsDrawn = key;
   $("alerts").replaceChildren(...(list.length ? list.map(a => h("li", { class: "glass " + a.level }, h("h2", {}, a.title), h("p", {}, a.why), h("p", {}, h("strong", {}, "À faire : "), a.todo),
-    h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "vu " + a.count + " fois"].filter(Boolean).join(", ")))) : [h("li", { class: "glass" }, h("h2", {}, "Aucune alerte"), h("p", {}, "Analysez le réseau et lancez une capture pour que Démon cherche les problèmes. Il ne peut pas tout détecter."))]));
+    h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "vu " + a.count + " fois"].filter(Boolean).join(", ")))) : [h("li", { class: "glass" }, h("h2", {}, "Aucune alerte"), h("p", {}, "Analysez le réseau et lancez une capture pour que Voisin Malin cherche les problèmes. Il ne peut pas tout détecter."))]));
 }
 function drawHealth() {
   const m = state.monitor, now = m.history.at(-1);

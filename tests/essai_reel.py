@@ -9,8 +9,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from demon import capture, discover, programs, windows
-from demon.packets import decode
+from voisin import capture, discover, programs, windows
+from voisin.packets import decode
 
 failed = []
 

@@ -7,6 +7,7 @@ import hmac
 import json
 import pkgutil
 import secrets
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -32,6 +33,10 @@ class Server(ThreadingHTTPServer):
         self.requests, self.window_closed = 0, False
         self.hosts = {"127.0.0.1:%d" % self.server_port, "localhost:%d" % self.server_port}
         self.url = "http://127.0.0.1:%d/#%s" % (self.server_port, self.token)
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):      # page fermée pendant une réponse
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -66,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if method == "GET" and url.path in STATIC:
             name, kind = STATIC[url.path]
-            return self.reply(200, pkgutil.get_data("demon", "web/" + name), kind)
+            return self.reply(200, pkgutil.get_data("voisin", "web/" + name), kind)
         sent = self.headers.get("X-Jeton", "").encode("utf-8", "replace")
         if not hmac.compare_digest(sent, self.server.token.encode()):
             return self.fail(401, "Jeton absent ou périmé. Rouvrez l'adresse affichée dans le terminal.")
@@ -141,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_pcap(self, app):
         test = compile_filter(self.q.get("filtre", ""))
         packets = app.engine.list_packets(0, test, 1 << 30)
-        self.reply(200, write_pcap(packets), "application/vnd.tcpdump.pcap", "demon.pcap")
+        self.reply(200, write_pcap(packets), "application/vnd.tcpdump.pcap", "voisin-malin.pcap")
 
     def get_files(self, app):
         self.reply(200, [{k: v for k, v in f.items() if k != "body"} for f in files.http_files(app.engine)])

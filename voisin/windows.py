@@ -7,7 +7,7 @@ import threading
 import time
 import webbrowser
 
-RULE = "Demon (capture)"
+RULE = "Voisin Malin (capture)"
 NO_WINDOW = {"creationflags": 0x08000000} if sys.platform == "win32" else {}
 
 
@@ -42,7 +42,7 @@ def restart_as_admin():
 
 
 def error_box(text):
-    ctypes.windll.user32.MessageBoxW(None, text, "Démon", 0x10)
+    ctypes.windll.user32.MessageBoxW(None, text, "Voisin Malin", 0x10)
 
 
 def open_window(url, folder):
@@ -51,7 +51,8 @@ def open_window(url, folder):
         edge = os.path.join(os.environ.get(base, ""), "Microsoft", "Edge", "Application", "msedge.exe")
         if os.path.isfile(edge):
             subprocess.Popen([edge, "--app=" + url, "--user-data-dir=" + os.path.join(str(folder), "fenetre"),
-                              "--no-first-run", "--no-default-browser-check", "--window-size=1440,900"])
+                              "--no-first-run", "--no-default-browser-check", "--disable-sync",
+                              "--disable-background-networking", "--disable-component-update", "--window-size=1440,900"])
             return
     webbrowser.open(url)
 
