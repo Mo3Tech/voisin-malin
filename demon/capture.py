@@ -34,8 +34,8 @@ def open_live(iface, local_ip, guid=""):
     except PermissionError:
         raise CaptureError(
             "La capture demande des droits d'administrateur. " +
-            ("Fermez Damier, puis rouvrez-le depuis un terminal « Exécuter en tant qu'administrateur »."
-             if sys.platform == "win32" else "Relancez Damier avec sudo.")) from None
+            ("Fermez Démon, puis rouvrez-le depuis un terminal « Exécuter en tant qu'administrateur »."
+             if sys.platform == "win32" else "Relancez Démon avec sudo.")) from None
     except OSError as e:
         raise CaptureError("Impossible d'ouvrir la carte réseau : %s" % e) from None
 

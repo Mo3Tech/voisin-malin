@@ -174,7 +174,7 @@ def targets(subnet, me):
     """Adresses à tester. Les grands réseaux sont limités aux voisins proches."""
     net = ipaddress.ip_network(subnet, strict=False)
     if not net.is_private:
-        raise ValueError("Damier analyse seulement les réseaux privés.")
+        raise ValueError("Démon analyse seulement les réseaux privés.")
     if net.num_addresses > MAX_HOSTS + 2:
         net = ipaddress.ip_network("%s/22" % me, strict=False)
     return [str(h) for h in net.hosts() if str(h) != me], str(net)
@@ -321,7 +321,7 @@ def private_mac(hw):
 
 def scan_ports(ip, timeout=0.8):
     if not ipaddress.ip_address(ip).is_private:
-        raise ValueError("Damier teste seulement les adresses privées.")
+        raise ValueError("Démon teste seulement les adresses privées.")
 
     def probe(port):
         try:

@@ -5,7 +5,7 @@
   port == 443 et taille > 500
   non (arp ou mdns)
   info contient "exemple"     ou simplement "exemple"
-  note contient refusée       problèmes repérés par Damier
+  note contient refusée       problèmes repérés par Démon
 """
 import ipaddress
 import re

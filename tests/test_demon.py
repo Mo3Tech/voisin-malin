@@ -7,15 +7,15 @@ import tempfile
 import threading
 import unittest
 
-from damier import demo as d
-from damier.app import App, judge
-from damier.capture import CaptureError, read_file, write_pcap
-from damier.discover import targets
-from damier.engine import Engine
-from damier.filters import FilterError, compile_filter
-from damier.packets import decode, dns_name
-from damier.report import devices_csv, html_report
-from damier.server import Server
+from demon import demo as d
+from demon.app import App, judge
+from demon.capture import CaptureError, read_file, write_pcap
+from demon.discover import targets
+from demon.engine import Engine
+from demon.filters import FilterError, compile_filter
+from demon.packets import decode, dns_name
+from demon.report import devices_csv, html_report
+from demon.server import Server
 
 ME, GW, OUT = "192.168.1.20", "192.168.1.1", "203.0.113.10"
 
@@ -157,7 +157,7 @@ class Memory(unittest.TestCase):
         self.assertIn("Plusieurs serveurs DHCP répondent", self.titles())
 
     def test_packet_lookup_after_eviction(self):
-        from damier import engine
+        from demon import engine
         old, engine.MAX_PACKETS = engine.MAX_PACKETS, 10
         try:
             self.feed(*[d.tcp(ME, 1, OUT, i, 2) for i in range(1, 31)])
@@ -170,7 +170,7 @@ class Memory(unittest.TestCase):
 class Extras(unittest.TestCase):
     def test_http_files(self):
         import gzip
-        from damier.files import http_files
+        from demon.files import http_files
         e, zipped = Engine(), gzip.compress(b"texte")
         ask = b"GET /a/page.txt HTTP/1.1\r\nHost: x\r\n\r\nGET /../b.bin?x=1 HTTP/1.1\r\nHost: x\r\n\r\n"
         ans = (b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n" % len(zipped)
@@ -191,14 +191,14 @@ class Extras(unittest.TestCase):
         self.assertAlmostEqual(s["dns_ms"], 30, places=1)
 
     def test_windows_programs(self):
-        from damier.programs import parse_lsof, parse_windows
+        from demon.programs import parse_lsof, parse_windows
         net = "\n  TCP    192.168.1.20:5000   1.2.3.4:443   ESTABLISHED   77\n  UDP    [::]:5353   *:*    88\n"
         self.assertEqual(parse_windows(net, '"navigateur.exe","77","Console","1","9 K"\n"svc.exe","88","S","0","1 K"'),
                          {("TCP", 5000): "navigateur.exe", ("UDP", 5353): "svc.exe"})
         self.assertEqual(parse_lsof("p1\ncSafari\nf3\nPTCP\nn1.1.1.1:50->2.2.2.2:443"), {("TCP", 50): "Safari"})
 
     def test_rotation(self):
-        from damier.capture import PcapFile
+        from demon.capture import PcapFile
         with tempfile.TemporaryDirectory() as t:
             f = PcapFile(os.path.join(t, "x.pcap"), 1, 1000, 2)
             for i in range(50):

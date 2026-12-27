@@ -14,11 +14,11 @@ from .packets import LINK_RAW, decode
 
 
 def data_dir():
-    if os.environ.get("DAMIER_DOSSIER"):
-        return Path(os.environ["DAMIER_DOSSIER"])
+    if os.environ.get("DEMON_DOSSIER"):
+        return Path(os.environ["DEMON_DOSSIER"])
     if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Damier"
-    return Path.home() / ".damier"
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Demon"
+    return Path.home() / ".demon"
 
 
 class App:

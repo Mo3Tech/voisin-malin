@@ -191,7 +191,7 @@ class Engine:
         if m.get("cleartext"):
             self.alert(("clair", m["cleartext"], p.dst), "grave", "Connexion en clair avec %s" % m["cleartext"],
                        "Le nom d'usager et le mot de passe passent sans chiffrement. Toute personne "
-                       "sur le trajet peut les lire. Damier ne les affiche pas dans ce résumé.",
+                       "sur le trajet peut les lire. Démon ne les affiche pas dans ce résumé.",
                        "Passez à une version chiffrée (SSH, FTPS, HTTPS), puis changez le mot de passe.",
                        "%s vers %s" % (p.src, p.dst), p.ts)
         if m.get("smb1"):

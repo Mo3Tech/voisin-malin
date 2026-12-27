@@ -32,7 +32,7 @@ async function call(path, body, raw) {
       method: body === undefined ? "GET" : "POST", headers: { "X-Jeton": token },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
-  } catch { throw new Error("Damier ne répond plus. Vérifiez que sa fenêtre de terminal est encore ouverte."); }
+  } catch { throw new Error("Démon ne répond plus. Vérifiez que sa fenêtre de terminal est encore ouverte."); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Erreur " + r.status);
   return r;
 }
@@ -226,7 +226,7 @@ $("file").addEventListener("change", e => act(async () => {
 
 async function save(path, name) {
   const r = await call(path), url = URL.createObjectURL(await r.blob());
-  h("a", { href: url, download: name || /filename="(.+)"/.exec(r.headers.get("Content-Disposition"))?.[1] || "damier" }).click();
+  h("a", { href: url, download: name || /filename="(.+)"/.exec(r.headers.get("Content-Disposition"))?.[1] || "demon" }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 for (const b of document.querySelectorAll("[data-save]")) b.addEventListener("click", () => act(() => save(b.dataset.save === "pcap" ? "pcap?filtre=" + encodeURIComponent(filter) : b.dataset.save), b));
@@ -257,7 +257,7 @@ function drawAlerts() {
   if (key === alertsDrawn) return;
   alertsDrawn = key;
   $("alerts").replaceChildren(...(list.length ? list.map(a => h("li", { class: "glass " + a.level }, h("h2", {}, a.title), h("p", {}, a.why), h("p", {}, h("strong", {}, "À faire : "), a.todo),
-    h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "vu " + a.count + " fois"].filter(Boolean).join(", ")))) : [h("li", { class: "glass" }, h("h2", {}, "Aucune alerte"), h("p", {}, "Analysez le réseau et lancez une capture pour que Damier cherche les problèmes. Il ne peut pas tout détecter."))]));
+    h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "vu " + a.count + " fois"].filter(Boolean).join(", ")))) : [h("li", { class: "glass" }, h("h2", {}, "Aucune alerte"), h("p", {}, "Analysez le réseau et lancez une capture pour que Démon cherche les problèmes. Il ne peut pas tout détecter."))]));
 }
 function drawHealth() {
   const m = state.monitor, now = m.history.at(-1);

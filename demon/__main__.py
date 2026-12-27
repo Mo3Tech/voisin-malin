@@ -1,4 +1,4 @@
-"""Ligne de commande de Damier."""
+"""Ligne de commande de Démon."""
 import argparse
 import json
 import os
@@ -15,8 +15,8 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):       # terminal Windows : accents sans plantage
             stream.reconfigure(errors="replace")
-    ap = argparse.ArgumentParser(prog="damier", description="Analyseur de réseau local, gratuit et open source.")
-    ap.add_argument("--version", action="version", version="Damier " + __version__)
+    ap = argparse.ArgumentParser(prog="demon", description="Analyseur de réseau local, gratuit et open source.")
+    ap.add_argument("--version", action="version", version="Démon " + __version__)
     sub = ap.add_subparsers(dest="cmd")
     ui = sub.add_parser("interface", help="ouvrir l'interface (par défaut)")
     for p in (ap, ui):
@@ -64,7 +64,7 @@ def interface(args):
         if hasattr(args, "port"):
             raise
         server = Server(app, 0)                  # 8765 déjà pris : port libre au hasard
-    print("Damier est ouvert ici : %s\nGardez cette fenêtre ouverte. Ctrl+C pour arrêter." % server.url, flush=True)
+    print("Démon est ouvert ici : %s\nGardez cette fenêtre ouverte. Ctrl+C pour arrêter." % server.url, flush=True)
     if not getattr(args, "no_browser", False):
         webbrowser.open(server.url)
     try:

@@ -1,4 +1,4 @@
-"""Réseau fictif : essayer Damier sans droits, et fabriquer des trames pour les tests."""
+"""Réseau fictif : essayer Démon sans droits, et fabriquer des trames pour les tests."""
 import random
 import struct
 import time

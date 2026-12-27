@@ -1,4 +1,4 @@
-# Damier
+# Démon
 
 Analyseur de réseau local, gratuit et open source (licence MIT). Il liste les appareils, capture et explique le trafic, et signale les problèmes en français simple.
 
@@ -9,10 +9,10 @@ Tout le code a été écrit pour ce projet, à partir des normes publiques. Il n
 ## Démarrer
 
 1. Installez Python depuis python.org.
-2. Sous Windows, double-cliquez sur `Damier.bat`. Il demande les droits d'administrateur, nécessaires pour la capture.
-3. Sous Linux ou macOS : `sudo python3 damier.pyz`
+2. Sous Windows, double-cliquez sur `Demon.bat`. Il demande les droits d'administrateur, nécessaires pour la capture.
+3. Sous Linux ou macOS : `sudo python3 demon.pyz`
 
-Pour essayer sans risque, avec un réseau fictif : `python damier.pyz --demo`
+Pour essayer sans risque, avec un réseau fictif : `python demon.pyz --demo`
 
 ## Ce qu'il fait
 
@@ -39,31 +39,31 @@ note == retransmission
 ## Ligne de commande
 
 ```
-python damier.pyz scan                         liste les appareils
-python damier.pyz scan --no-public-ip          sans contacter de service externe
-python damier.pyz scan --json --output r.json
-python damier.pyz capture --filter "dns" --write jour.pcap --rotate 100 --keep 10
-python damier.pyz read jour.pcap --filter "tls"
+python demon.pyz scan                         liste les appareils
+python demon.pyz scan --no-public-ip          sans contacter de service externe
+python demon.pyz scan --json --output r.json
+python demon.pyz capture --filter "dns" --write jour.pcap --rotate 100 --keep 10
+python demon.pyz read jour.pcap --filter "tls"
 ```
 
 ## Limites
 
 - Sur un réseau avec commutateur ou en Wi-Fi, un ordinateur voit son propre trafic et la diffusion, pas les échanges entre les autres appareils. Pour tout voir, il faut un port miroir sur le commutateur.
-- Sous Windows sans Npcap, la capture montre seulement IPv4. Si Npcap est déjà installé, Damier s'en sert et voit aussi ARP et IPv6. Sinon, `pktmon` (inclus dans Windows) peut produire un pcapng que Damier ouvre.
+- Sous Windows sans Npcap, la capture montre seulement IPv4. Si Npcap est déjà installé, Démon s'en sert et voit aussi ARP et IPv6. Sinon, `pktmon` (inclus dans Windows) peut produire un pcapng que Démon ouvre.
 - Le contenu chiffré reste chiffré.
 - Wireshark décode beaucoup plus de protocoles. Les fichiers pcap passent de l'un à l'autre.
-- Damier ne trouve pas tous les problèmes. Une absence d'alerte n'est pas une garantie.
+- Démon ne trouve pas tous les problèmes. Une absence d'alerte n'est pas une garantie.
 
 ## Vie privée
 
-L'interface écoute seulement sur cet ordinateur et demande un jeton secret. La liste des appareils est gardée dans `%LOCALAPPDATA%\Damier` ou `~/.damier`. Les paquets restent en mémoire et disparaissent à la fermeture, sauf si vous les enregistrez. Un pcap peut contenir des renseignements personnels : traitez-le comme tel.
+L'interface écoute seulement sur cet ordinateur et demande un jeton secret. La liste des appareils est gardée dans `%LOCALAPPDATA%\Demon` ou `~/.demon`. Les paquets restent en mémoire et disparaissent à la fermeture, sauf si vous les enregistrez. Un pcap peut contenir des renseignements personnels : traitez-le comme tel.
 
-Damier contacte Internet dans deux cas : la section Santé (1.1.1.1, 8.8.8.8 et votre serveur DNS) quand vous la démarrez, et la commande `scan` (api.ipify.org) sauf avec `--no-public-ip`. La recherche des noms passe par votre serveur DNS habituel.
+Démon contacte Internet dans deux cas : la section Santé (1.1.1.1, 8.8.8.8 et votre serveur DNS) quand vous la démarrez, et la commande `scan` (api.ipify.org) sauf avec `--no-public-ip`. La recherche des noms passe par votre serveur DNS habituel.
 
 ## Développer
 
 ```
-python -m damier --demo
+python -m demon --demo
 python -m unittest discover -s tests
-python build.py          crée dist/damier.pyz
+python build.py          crée dist/demon.pyz
 ```

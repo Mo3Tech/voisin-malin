@@ -7,8 +7,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-        python: ["3.9", "3.13"]
+        # Python 3.9 n'est plus fourni pour ubuntu-latest (26.04)
+        include:
+          - {os: windows-latest, python: "3.9"}
+          - {os: windows-latest, python: "3.13"}
+          - {os: ubuntu-24.04, python: "3.9"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.9"}
+          - {os: macos-latest, python: "3.13"}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -16,3 +22,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests
+      - run: python build.py
+      - run: python dist/demon.pyz --version
+      - name: Essai réel (Windows)
+        if: runner.os == 'Windows'
+        run: python tests/essai_reel.py
+      - name: Essai réel (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: sudo "$(which python)" tests/essai_reel.py
