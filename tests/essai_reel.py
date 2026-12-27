@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from demon import capture, discover, programs
+from demon import capture, discover, programs, windows
 from demon.packets import decode
 
 failed = []
@@ -27,6 +27,8 @@ net = discover.network_info()
 for key in ("ip", "subnet", "gateway", "iface"):
     check("carte réseau : " + key, bool(net.get(key)))
 
+if sys.platform == "win32":          # le pare-feu cache sinon les paquets reçus
+    check("exception du pare-feu", windows.allow_inbound())
 link, read, close = capture.open_live(net["iface"], net["ip"], net["guid"])
 sent = received = 0
 owner = ""
@@ -49,6 +51,8 @@ try:
             received += p.dport == port
 finally:
     close()
+    if sys.platform == "win32":
+        windows.close_inbound()
 check("capture : paquets envoyés", sent > 0, sent)
 check("capture : paquets reçus", received > 0, received)
 check("programme de la connexion", "python" in owner.lower(), "%r, %d connexions" % (owner, len(with_program)))

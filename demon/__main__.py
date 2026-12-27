@@ -5,10 +5,12 @@ import os
 import sys
 import time
 
-from . import __version__, capture, discover
-from .app import App
+from . import __version__, capture, discover, windows
+from .app import App, data_dir
 from .filters import FilterError, compile_filter
 from .packets import decode
+
+WINDOW = sys.platform == "win32" and getattr(sys, "frozen", False)      # demon.exe
 
 
 def main(argv=None):
@@ -39,10 +41,14 @@ def main(argv=None):
     rd.add_argument("file")
     rd.add_argument("--filter", default="")
     args = ap.parse_args(argv)
+    if WINDOW and not args.cmd and not hasattr(args, "demo") and not windows.is_admin() and windows.restart_as_admin():
+        return 0
     try:
         return {"scan": scan, "capture": live, "read": read}.get(args.cmd, interface)(args)
     except (capture.CaptureError, FilterError, OSError, ValueError) as e:
         print("Erreur : %s" % e, file=sys.stderr)
+        if WINDOW and args.cmd in (None, "interface"):
+            windows.error_box(str(e))
         return 1
     except KeyboardInterrupt:
         return 0
@@ -66,7 +72,12 @@ def interface(args):
         server = Server(app, 0)                  # 8765 déjà pris : port libre au hasard
     print("Démon est ouvert ici : %s\nGardez cette fenêtre ouverte. Ctrl+C pour arrêter." % server.url, flush=True)
     if not getattr(args, "no_browser", False):
-        webbrowser.open(server.url)
+        if WINDOW:
+            windows.close_inbound()              # reste possible d'un arrêt brutal
+            windows.open_window(server.url, data_dir())
+            windows.quit_with_window(server)
+        else:
+            webbrowser.open(server.url)
     try:
         server.serve_forever()
     finally:

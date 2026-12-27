@@ -2,13 +2,14 @@
 import ipaddress
 import json
 import os
+import socket
 import sys
 import threading
 import time
 from collections import Counter, deque
 from pathlib import Path
 
-from . import capture, discover, programs
+from . import capture, discover, programs, windows
 from .engine import Engine
 from .packets import LINK_RAW, decode
 
@@ -31,8 +32,8 @@ class App:
         self.devices = self.saved["devices"]            # clé : MAC, ou IP à défaut
         self.baseline = bool(self.devices)
         self.net, self.prefer, self.from_file = {}, "", False
-        self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0}
-        self.stop_capture = threading.Event()
+        self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0, "one_way": False}
+        self.stop_capture, self.inbound_allowed = threading.Event(), False
         self.scan_state = {"on": False, "text": "", "done": 0, "total": 0, "last": None, "error": ""}
         self.monitor_state = {"on": False, "verdict": "", "level": "", "history": deque(maxlen=720), "outages": []}
         self.stop_monitor = threading.Event()
@@ -209,11 +210,11 @@ class App:
                 self.engine.clear()
                 self.from_file = False
             self.stop_capture = stop = threading.Event()
-            self.capture_state.update(on=True, error="", lost=0, since=time.time(),
+            self.capture_state.update(on=True, error="", lost=0, one_way=False, since=time.time(),
                                       source=self.net["iface"] or self.net["ip"])
 
         def loop():
-            check = 0
+            check, me, sent, received = 0, socket.inet_aton(self.net["ip"] or "0.0.0.0"), 0, 0
             try:
                 while not stop.is_set():
                     got = read()
@@ -221,6 +222,10 @@ class App:
                         self.capture_state["lost"], check = read.lost(), time.time() + 1
                     if got:
                         self.engine.add(got[0], got[1], link)
+                        if link == LINK_RAW and not received:
+                            sent += got[1][12:16] == me
+                            received += got[1][16:20] == me
+                            self.capture_state["one_way"] = sent >= 20 and not received
             except OSError as e:
                 self.capture_state["error"] = "La capture s'est arrêtée : %s" % e
             finally:
@@ -228,7 +233,7 @@ class App:
                     close()
                 except OSError:
                     pass
-                self.capture_state["on"] = False
+                self.capture_state["on"] = self.capture_state["one_way"] = False
         threading.Thread(target=loop, daemon=True).start()
         if self.demo:
             self.engine.programs = {("TCP", p): "navigateur" for p in range(49152, 65001)}
@@ -244,8 +249,16 @@ class App:
                     self.engine.neighbor(ip, hw)
             stop.wait(5)
 
+    def allow_inbound(self):
+        if not self.demo and not windows.allow_inbound():
+            raise capture.CaptureError("Windows a refusé l'exception. Le pare-feu est peut-être géré par une organisation.")
+        self.inbound_allowed = True
+
     def end_capture(self):
         self.stop_capture.set()
+        if self.inbound_allowed:              # l'exception ne survit pas à la capture
+            windows.close_inbound()
+            self.inbound_allowed = False
 
     def open_file(self, data, name):
         self.end_capture()

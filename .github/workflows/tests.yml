@@ -30,3 +30,25 @@ jobs:
       - name: Essai réel (Linux, macOS)
         if: runner.os != 'Windows'
         run: sudo "$(which python)" tests/essai_reel.py
+
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pyinstaller==6.22.3
+      - run: python build_exe.py
+      - run: python build.py
+      - name: Essai de l'exécutable
+        shell: pwsh
+        run: ./tests/essai_exe.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demon-windows
+          path: |
+            dist/demon.exe
+            dist/demon.zip
+            dist/ecran.png

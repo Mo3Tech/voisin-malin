@@ -29,6 +29,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, app, port):
         super().__init__(("127.0.0.1", port), Handler)
         self.app, self.token = app, secrets.token_urlsafe(24)
+        self.requests, self.window_closed = 0, False
         self.hosts = {"127.0.0.1:%d" % self.server_port, "localhost:%d" % self.server_port}
         self.url = "http://127.0.0.1:%d/#%s" % (self.server_port, self.token)
 
@@ -69,6 +70,8 @@ class Handler(BaseHTTPRequestHandler):
         sent = self.headers.get("X-Jeton", "").encode("utf-8", "replace")
         if not hmac.compare_digest(sent, self.server.token.encode()):
             return self.fail(401, "Jeton absent ou périmé. Rouvrez l'adresse affichée dans le terminal.")
+        self.server.requests += 1
+        self.server.window_closed = url.path == "/api/bye"
         action = getattr(self, "%s_%s" % (method.lower(), url.path.rpartition("/")[2]), None)
         if not url.path.startswith("/api/") or action is None:
             return self.fail(404, "Adresse inconnue.")
@@ -197,6 +200,14 @@ class Handler(BaseHTTPRequestHandler):
             app.start_capture()
         else:
             app.end_capture()
+        self.reply(200, {})
+
+    def post_inbound(self, app):
+        self.need_consent(app)
+        app.allow_inbound()
+        self.reply(200, {})
+
+    def post_bye(self, app):
         self.reply(200, {})
 
     def post_clear(self, app):

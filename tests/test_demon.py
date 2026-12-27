@@ -5,6 +5,7 @@ import random
 import struct
 import tempfile
 import threading
+import time
 import unittest
 
 from demon import demo as d
@@ -278,6 +279,43 @@ class Web(unittest.TestCase):
         data = r.read()
         c.close()
         return r.status, data
+
+    def test_quits_with_window(self):
+        from demon.windows import quit_with_window
+        s = Server(self.app, 0)
+        self.addCleanup(s.server_close)
+        t = threading.Thread(target=s.serve_forever, daemon=True)
+        t.start()
+        quit_with_window(s, grace=2)
+        self.s, first = s, self.s
+        self.ask("POST", "/api/bye", b"{}")
+        self.ask("GET", "/api/state")                 # simple rechargement : on reste ouvert
+        t.join(4)
+        self.assertTrue(t.is_alive())
+        self.ask("POST", "/api/bye", b"{}")
+        t.join(6)
+        self.assertFalse(t.is_alive())
+        self.s = first
+
+    def test_one_way_capture(self):
+        import socket
+        from unittest import mock
+        frames = [d.tcp(ME, 5000, OUT, 443)[14:]] * 25
+        def read():
+            return (time.time(), frames.pop()) if frames else time.sleep(0.01)
+        app = App(folder=tempfile.mkdtemp())
+        app.refresh_network = lambda: app.net.update(ip=ME, iface="x")
+        with mock.patch("demon.app.capture.open_live", return_value=(101, read, lambda: None)):
+            app.start_capture()
+            for _ in range(200):
+                if app.capture_state["one_way"]:
+                    break
+                time.sleep(0.02)
+            self.assertTrue(app.capture_state["one_way"])
+            frames.append(d.tcp(OUT, 443, ME, 5000)[14:])
+            time.sleep(0.3)
+            self.assertFalse(app.capture_state["one_way"])
+            app.end_capture()
 
     def test_protection(self):
         self.assertEqual(self.ask("GET", "/api/state", token="non")[0], 401)

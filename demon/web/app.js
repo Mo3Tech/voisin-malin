@@ -32,7 +32,7 @@ async function call(path, body, raw) {
       method: body === undefined ? "GET" : "POST", headers: { "X-Jeton": token },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
-  } catch { throw new Error("Démon ne répond plus. Vérifiez que sa fenêtre de terminal est encore ouverte."); }
+  } catch { throw new Error("Démon est arrêté. Fermez cette page, puis rouvrez-le."); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Erreur " + r.status);
   return r;
 }
@@ -137,7 +137,7 @@ function meter(id, rows, empty) {
 function drawTraffic() {
   const t = state.traffic, c = state.capture;
   $("capture").textContent = c.on ? "Arrêter la capture" : "Démarrer la capture"; $("capture").classList.toggle("on", c.on);
-  $("iface").disabled = c.on;
+  $("iface").disabled = c.on; $("one-way").hidden = !c.one_way;
   $("source").textContent = c.error || (c.source ? (c.on ? "En direct sur " : "Source : ") + c.source + ", " : "") + t.packets.toLocaleString("fr-CA") + " paquets, " + size(t.bytes) + (t.kept < t.packets ? " (les " + t.kept.toLocaleString("fr-CA") + " derniers gardés)" : "") + (c.lost ? ", " + c.lost.toLocaleString("fr-CA") + " perdus, trop rapides pour être lus" : "");
   const peak = Math.max(1, ...t.series.map(r => Math.max(r[1], r[2]))), now = t.series.at(-2) || [0, 0, 0];
   bars($("chart"), t.series.map(r => [r[1], r[2]]), 6, peak);
@@ -272,6 +272,10 @@ function drawHealth() {
   $("outages").replaceChildren(...(m.outages.length ? m.outages.slice().reverse().map(o => h("li", {}, h("span", {}, o.cause), h("span", {}, date(o.start) + (o.end ? ", " + Math.max(1, Math.round((o.end - o.start) / 60)) + " min" : ", en cours")))) : [h("li", {}, "Aucune panne notée.")]));
 }
 $("monitor").addEventListener("click", e => act(async () => { await call("monitor", { on: !state.monitor.on }); await tick(); }, e.target));
+
+$("inbound").addEventListener("click", e => act(() => call("inbound", {}), e.target));
+// Dans l'exécutable Windows, fermer la fenêtre ferme l'application.
+addEventListener("pagehide", () => { fetch("/api/bye", { method: "POST", headers: { "X-Jeton": token }, body: "{}", keepalive: true }).catch(() => {}); });
 
 $("agree").addEventListener("click", () => act(async () => { await call("consent", {}); $("consent").close(); await tick(); }));
 $("consent").addEventListener("cancel", e => e.preventDefault());
