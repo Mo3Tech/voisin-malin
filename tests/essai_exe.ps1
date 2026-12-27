@@ -33,6 +33,13 @@ function Window($argsList, $image) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
+  $blue = 0; $red = 0
+  for ($x = 5; $x -lt $b.Width; $x += 40) { for ($y = 5; $y -lt $b.Height; $y += 40) {
+    $c = $img.GetPixel($x, $y)
+    if ($c.B -gt $c.R + 30 -and $c.B -gt 120) { $blue++ }
+    if ($c.R -gt $c.B + 40 -and $c.R -gt 150) { $red++ }
+  } }
+  Check "interface bleue et rouge à l'écran ($image)" ($blue -gt 200 -and $red -gt 5) "$($b.Width) x $($b.Height), $blue points bleus, $red rouges"
   $img.Save("$pwd\dist\$image.png")
   Check "application en marche ($image)" ($null -ne (Get-Process voisin-malin -ErrorAction SilentlyContinue))
   if ($win) { $win.CloseMainWindow() | Out-Null }

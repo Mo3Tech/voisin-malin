@@ -191,6 +191,27 @@ class Extras(unittest.TestCase):
         self.assertEqual(s["diag"], {"connexion refusée": 1, "échec DNS": 1})
         self.assertAlmostEqual(s["dns_ms"], 30, places=1)
 
+    def test_program_found_after_the_last_packet(self):
+        # Une connexion courte est souvent finie quand Windows donne la liste des programmes.
+        e = Engine()
+        e.local_ips = {ME}
+        e.add(1, d.tcp(ME, 5000, OUT, 443, 2), 1)
+        e.learn_programs({("TCP", 5000): "navigateur.exe"})
+        self.assertEqual(e.list_flows()[0]["program"], "navigateur.exe")
+        e.learn_programs({})
+        self.assertEqual(e.list_flows()[0]["program"], "navigateur.exe")
+
+    def test_program_of_a_short_connection(self):
+        # Réel : une connexion ouverte et fermée en 0,3 seconde garde le nom de son programme.
+        import socket
+        from voisin.programs import owners
+        with socket.create_server(("127.0.0.1", 0)) as s, socket.create_connection(s.getsockname()) as c:
+            start = time.time()
+            got = owners()
+            if os.name == "nt":
+                self.assertLess(time.time() - start, 0.3)
+            self.assertIn("python", got.get(("TCP", c.getsockname()[1]), "").lower())
+
     def test_windows_programs(self):
         from voisin.programs import parse_lsof, parse_windows
         net = "\n  TCP    192.168.1.20:5000   1.2.3.4:443   ESTABLISHED   77\n  UDP    [::]:5353   *:*    88\n"

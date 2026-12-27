@@ -82,7 +82,7 @@ nav b { background: var(--red); color: var(--on); padding: 0 7px; font-weight: 6
 .empty { padding: 32px 0; text-align: center; }
 
 #reseau { flex-direction: row; align-items: flex-start; }
-.board { flex: 0 0 min(42%, 560px); position: sticky; top: 92px; }
+.board { flex: 0 0 min(36%, 520px); position: sticky; top: 92px; }
 .side { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; margin: 12px 0; }
 .grid > * { aspect-ratio: 1.25; min-height: 0; padding: 0; border: 1px solid var(--rule); background: rgb(var(--pane) / .22); font-size: 11px; justify-content: center; font-variant-numeric: tabular-nums; }
@@ -156,3 +156,4 @@ dialog::backdrop { background: rgb(5 12 54 / .35); }
   .row, .split { grid-template-columns: minmax(0, 1fr); } .bar { position: static; margin: 8px; } .view { padding: 0 8px 8px; } .clarity { margin: 0; }
   .grid { gap: 2px; } .grid > * { font-size: 0; } nav button { padding: 6px 9px; }
 }
+.maker { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

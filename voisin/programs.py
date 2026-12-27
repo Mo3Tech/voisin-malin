@@ -1,22 +1,83 @@
 """Quel programme de cet ordinateur utilise quelle connexion."""
 import csv
+import ctypes
 import os
 import re
+import socket
+import struct
 import sys
+import time
 
 from .discover import run
+
+
+# Pause minimale entre deux lectures : quelques millisecondes de travail sous Windows, plus ailleurs.
+PAUSE = 0.05 if sys.platform == "win32" else 1.0
 
 
 def owners():
     """{(transport, port local): nom du programme}"""
     try:
         if sys.platform == "win32":
-            return parse_windows(run(["netstat", "-ano"]), run(["tasklist", "/fo", "csv", "/nh"]))
+            return _windows() or parse_windows(run(["netstat", "-ano"]), run(["tasklist", "/fo", "csv", "/nh"]))
         if sys.platform.startswith("linux"):
             return _linux()
         return parse_lsof(run(["lsof", "-nP", "-i", "-FcPn"]))
     except (OSError, ValueError, IndexError):
         return {}
+
+
+_names = {}
+
+
+def _process_name(pid):
+    """Nom du fichier du programme. Gardé une minute, car Windows réutilise les numéros."""
+    if pid == 4:
+        return "Système Windows"
+    name, until = _names.get(pid, ("", 0))
+    if time.time() < until:
+        return name
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = ctypes.c_void_p
+    handle = k.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION
+    if handle:
+        buf, size = ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+        handle = ctypes.c_void_p(handle)
+        name = os.path.basename(buf.value) if k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)) else ""
+        k.CloseHandle(handle)
+    else:
+        name = ""
+    if len(_names) > 5000:
+        _names.clear()
+    _names[pid] = name, time.time() + 60
+    return name
+
+
+def _windows():
+    """Tables TCP et UDP du système. Beaucoup plus rapide que netstat : une connexion courte est vue."""
+    api, out = ctypes.WinDLL("iphlpapi"), {}
+    # table, famille, catégorie, taille d'une ligne, position du port local, position du numéro de processus
+    for proto, family, kind, row, port_at, pid_at in (
+            ("TCP", socket.AF_INET, 5, 24, 8, 20), ("TCP", socket.AF_INET6, 5, 56, 20, 52),
+            ("UDP", socket.AF_INET, 1, 12, 4, 8), ("UDP", socket.AF_INET6, 1, 28, 20, 24)):
+        ask = api.GetExtendedTcpTable if proto == "TCP" else api.GetExtendedUdpTable
+        size = ctypes.c_ulong(1 << 16)
+        for _ in range(4):
+            buf = ctypes.create_string_buffer(size.value)
+            code = ask(buf, ctypes.byref(size), False, int(family), kind, 0)
+            if code != 122:                                 # ERROR_INSUFFICIENT_BUFFER : la table a grandi
+                break
+        if code:
+            continue
+        data = buf.raw
+        for i in range(struct.unpack_from("<I", data)[0]):
+            at = 4 + i * row
+            pid = struct.unpack_from("<I", data, at + pid_at)[0]
+            if pid:                                         # 0 : connexion déjà fermée
+                name = _process_name(pid)
+                if name:
+                    out[(proto, struct.unpack_from(">H", data, at + port_at)[0])] = name
+    return out
 
 
 def parse_windows(netstat, tasklist):

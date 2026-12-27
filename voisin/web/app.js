@@ -95,8 +95,8 @@ function drawNetwork() {
   if (focus) $("grid").querySelector(`[data-ip="${focus}"]`)?.focus();
   $("device-title").textContent = devices.length === 1 ? "1 appareil" : devices.length + " appareils";
   $("devices").tBodies[0].replaceChildren(...devices.map(d => h("tr", { tabindex: 0, "aria-selected": String(chosen === d.key), onclick: () => choose(d.key), onkeydown: e => e.key === "Enter" && choose(d.key) },
-    h("td", {}, title(d)), h("td", {}, d.ip), h("td", {}, d.kind), h("td", {}, d.mac || "Inconnue"), h("td", {}, d.maker),
-    h("td", {}, d.ports ? d.ports.length : "Non testés"), h("td", {}, h("span", { class: "tag " + status(d) }, statusText(d))))));
+    h("td", {}, title(d)), h("td", {}, d.ip), h("td", {}, h("span", { class: "tag " + status(d) }, statusText(d))), h("td", {}, d.kind), h("td", { class: "maker", title: d.maker }, d.maker),
+    h("td", {}, d.ports ? d.ports.length : "Non testés"), h("td", {}, d.mac || "Inconnue"))));
 }
 function choose(key) { chosen = key; drawNetwork(); drawDevice(); }
 function drawDevice() {

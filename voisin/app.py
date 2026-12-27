@@ -116,6 +116,12 @@ class App:
             return False
         return ipaddress.ip_address(ip) in ipaddress.ip_network(self.net["subnet"])
 
+    def _maker(self, d):
+        if self.demo:                     # noms inventés : la démo ne vise aucune marque
+            from . import demo
+            return demo.MAKERS.get(int(d["ip"].rpartition(".")[2]), "")
+        return discover.maker(d["mac"])
+
     def list_devices(self):
         with self.lock:
             rows = []
@@ -123,7 +129,7 @@ class App:
                 if not self._inside(d.get("ip", "0.0.0.0")):
                     continue
                 rows.append(dict(d, private=discover.private_mac(d["mac"]),
-                                 maker=discover.maker(d["mac"]),
+                                 maker=self._maker(d),
                                  me=d["ip"] == self.net["ip"], gateway=d["ip"] == self.net["gateway"],
                                  online=time.time() - d["last"] < 900,
                                  kind=guess_kind(d, self.net),
@@ -239,18 +245,22 @@ class App:
                 self.capture_state["on"] = self.capture_state["one_way"] = False
         threading.Thread(target=loop, daemon=True).start()
         if self.demo:
-            self.engine.programs = {("TCP", p): "navigateur" for p in range(49152, 65001)}
+            self.engine.learn_programs({("TCP", p): "navigateur" for p in range(49152, 65001)})
         else:
             threading.Thread(target=self._watch, args=(stop, link), daemon=True).start()
 
     def _watch(self, stop, link):
-        """Toutes les 5 secondes : programmes actifs et, sans Npcap, table ARP du système."""
+        """Programmes, dès qu'une connexion apparaît. Sans Npcap, table ARP du système toutes les 5 secondes."""
+        arp = 0
         while not stop.is_set():
-            self.engine.programs = programs.owners()
-            if link == LINK_RAW:
+            self.engine.need_program.clear()
+            self.engine.learn_programs(programs.owners())
+            if link == LINK_RAW and time.time() > arp:
                 for ip, hw in discover.arp_table().items():
                     self.engine.neighbor(ip, hw)
-            stop.wait(5)
+                arp = time.time() + 5
+            stop.wait(programs.PAUSE)
+            self.engine.need_program.wait(1)
 
     def allow_inbound(self):
         if not self.demo and not windows.allow_inbound():

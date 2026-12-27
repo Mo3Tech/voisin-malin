@@ -7,10 +7,10 @@ from .packets import LINK_ETHERNET
 
 NET = {"iface": "démonstration", "ip": "192.168.1.20", "prefix": 24, "gateway": "192.168.1.1",
        "dns": ["192.168.1.1"], "guessed": False, "subnet": "192.168.1.0/24"}
-# Préfixes de fabricants variés, pour montrer la colonne « Fabricant »
-MAKERS = {1: "20:23:51", 10: "00:11:32", 20: "48:c3:5a", 31: "00:06:5b", 32: "00:68:eb", 45: "48:c3:5a", 62: "00:00:f0",
-          90: "00:04:00", 120: "04:03:12", 121: "04:03:12", 150: "44:61:32", 200: "00:1a:11"}
-MACS = {"192.168.1.%d" % i: "%s:00:00:%02x" % (MAKERS.get(i, "00:1b:63"), i) for i in range(1, 255)}
+MACS = {"192.168.1.%d" % i: "00:00:5e:00:53:%02x" % i for i in range(1, 255)}      # MAC réservées aux exemples
+MAKERS = {1: "Routeurs Exemple", 10: "Stockage Exemple", 20: "Portables Exemple", 31: "Bureautique Exemple",
+          32: "Bureautique Exemple", 45: "Portables Exemple", 62: "Tablettes Exemple", 90: "Impression Exemple",
+          120: "Caméras Exemple", 121: "Caméras Exemple", 150: "Domotique Exemple", 200: "Écrans Exemple"}
 SITES = [("www.example.com", "203.0.113.10"), ("courriel.example.net", "203.0.113.25"),
          ("video.example.org", "198.51.100.7"), ("fichiers.example.com", "198.51.100.42")]
 

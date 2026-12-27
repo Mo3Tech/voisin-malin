@@ -8,6 +8,7 @@ jouent le routeur et un appareil. Il n'analyse aucun autre réseau. À lancer en
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -65,6 +66,7 @@ def until(test, seconds=30, step=0.5):
 
 
 # ---- réseau privé d'essai ----
+print("INFO  docker", ps("Start-Service docker -ea 0; (Get-Service docker -ea 0).Status"))
 sh("docker", "pull", "-q", IMAGE)
 print("INFO  réseau", sh("docker", "network", "create", "-d", "nat", "--subnet", "10.77.0.0/24", "--gateway", "10.77.0.1", NET))
 container("routeur", ROUTER)
@@ -106,6 +108,14 @@ def scan():
     api("scan", {})
     until(lambda: not state()["scan"]["on"], 90)
     return {d["ip"]: d for d in api("devices")}
+
+
+def opened(ip, port):
+    try:
+        socket.create_connection((ip, port), 1).close()
+        return True
+    except OSError:
+        return False
 
 
 def visit(ip, times=1):
@@ -163,10 +173,11 @@ try:
     code, out = sh(EXE, "read", str(path), "--filter", "http")
     check("relecture du fichier pcap", code == 0 and "page.txt" in out, out[:120])
 
-    def programs():
-        return {f.get("program") for f in api("flows") if ROUTER in (f.get("a"), f.get("b"), f.get("src"), f.get("dst"))}
-    until(lambda: visit(ROUTER) or any(programs()), 15)
-    check("programme derrière la connexion", any("python" in (p or "").lower() for p in programs()), programs() or api("flows")[:1])
+    before = max([f["id"] for f in api("flows")] or [0])
+    visit(ROUTER, 5)
+    time.sleep(1.5)
+    mine = [f["program"] for f in api("flows") if f["id"] > before and ROUTER in (f["a"], f["b"]) and 80 in (f["aport"], f["bport"])]
+    check("programme derrière chaque connexion, même très courte", len(mine) >= 5 and set(mine) == {"python.exe"}, mine)
     hold.close()
     check("fichier HTTP reconstruit", until(lambda: [f for f in api("files") if f.get("size") == 20000], 5), api("files")[:1])
 
@@ -174,7 +185,11 @@ try:
     ports = api("ports", {"key": r.get("key")})
     telnet = next((p for p in ports if isinstance(p, dict) and p.get("port") == 23), {})
     check("port à risque : trouvé, gravité et correction", telnet.get("level") == "grave" and telnet.get("todo") and alert("Telnet"), telnet)
-    check("ports : aucun faux positif", {p["port"] for p in ports} == {23, 80}, [p["port"] for p in ports])
+    # Comparaison avec des connexions ouvertes par ce script, sans passer par l'application
+    really = {p for p in (21, 22, 23, 25, 53, 80, 135, 139, 443, 445, 2375, 3389, 5900, 8080) if opened(ROUTER, p)}
+    said = {p["port"] for p in ports}
+    check("ports : aucun oubli et aucun faux positif", {23, 80} <= said and all(opened(ROUTER, p) for p in said) and
+          really <= said, "%s, vérifié %s" % (sorted(said), sorted(really)))
     sh("docker", "rm", "-f", "routeur")
     container("imposteur", ROUTER)                    # même adresse IP, autre carte : comme une fausse passerelle
     ps("Remove-NetNeighbor -IPAddress %s -Confirm:$false -ea 0" % ROUTER)
