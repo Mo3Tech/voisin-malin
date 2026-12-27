@@ -63,6 +63,10 @@ class Engine:
             for key in [k for k in self.alerts if k[0] not in ("nouveau", "port")]:
                 del self.alerts[key]     # ces deux alertes viennent de l'inventaire, pas de la capture
 
+    def forget_neighbors(self):
+        with self.lock:
+            self.arp.clear()
+
     # ---- entrée des paquets ----
     def add(self, ts, raw, link, length=None):
         p = decode(raw, link, ts, length)
@@ -172,6 +176,14 @@ class Engine:
             old = self.arp.get(ip)
             self.arp[ip] = mac
             bounded(self.arp, 5000)
+            twin = "" if ip != self.gateway or old == mac else next(
+                (x for x, hw in self.arp.items() if hw == mac and x != ip and ":" not in x), "")
+        if twin:
+            self.alert(("jumeau", ip), "moyen", "La passerelle et %s ont la même adresse MAC" % twin,
+                       "Un appareil se fait peut-être passer pour la passerelle afin de lire le trafic. Un routeur "
+                       "à plusieurs adresses ou un répéteur Wi-Fi donne le même signe.",
+                       "Comparez la MAC avec l'étiquette du routeur. Si elle ne correspond pas, débranchez l'appareil "
+                       "%s et avertissez le responsable du réseau." % twin, "%s et %s : %s" % (ip, twin, mac), ts)
         if old and old != mac:
             gate = ip == self.gateway
             self.alert(("arp", ip), "grave" if gate else "moyen",
@@ -353,6 +365,6 @@ class Engine:
                 "protos": self.protos.most_common(10),
                 "talkers": [{"ip": ip, "bytes": b, "name": self.names.get(ip, "")}
                             for ip, b in self.talkers.most_common(8)],
-                "flows": len(self.flows), "diag": dict(self.diag), "local": sorted(self.local_ips),
+                "diag": dict(self.diag),
                 "dns_ms": sum(self.dns_times) / len(self.dns_times) if self.dns_times else None,
             }

@@ -237,7 +237,7 @@ function drawFlows() {
   const rows = flows.filter(f => !want || [f.a, f.b, f.host, f.program, f.proto].join(" ").toLowerCase().includes(want));
   $("flows").tBodies[0].replaceChildren(...rows.map(f => {
     const go = () => { useFilter(`ip == ${f.a} et ip == ${f.b} et port == ${f.aport} et port == ${f.bport}`); show("trafic"); };
-    return h("tr", { tabindex: 0, onclick: go, onkeydown: e => e.key === "Enter" && go() }, h("td", {}, f.a + " : " + f.aport), h("td", {}, f.b + " : " + f.bport), h("td", {}, f.host), h("td", {}, f.program), h("td", {}, f.proto),
+    return h("tr", { tabindex: 0, onclick: go, onkeydown: e => e.key === "Enter" && go() }, h("td", {}, f.a + " : " + f.aport), h("td", {}, f.b + " : " + f.bport), h("td", {}, f.host), h("td", {}, f.program || "inconnu"), h("td", {}, f.proto),
       h("td", {}, size(f.sent)), h("td", {}, size(f.received)), h("td", {}, ms(f.rtt)), h("td", {}, f.retrans ? h("span", { class: "tag watch" }, f.retrans) : 0));
   }));
   $("flows-empty").hidden = rows.length > 0;
@@ -301,5 +301,6 @@ async function tick() {
   finally { busy = false; }
 }
 show(store.get("vue") || "reseau");
-setInterval(() => { if (!document.hidden) tick(); }, 1000);
+let beat = 0;      // fenêtre réduite : un signe de vie de temps en temps, pour que l'application continue
+setInterval(() => { if (!document.hidden || Date.now() - beat > 20000) { beat = Date.now(); tick(); } }, 1000);
 get("interfaces").then(list => $("iface").append(...list.map(([name, ip]) => h("option", { value: name }, name + ", " + ip)))).catch(() => {});

@@ -50,21 +50,31 @@ def open_window(url, folder):
     for base in ("ProgramFiles(x86)", "ProgramFiles"):
         edge = os.path.join(os.environ.get(base, ""), "Microsoft", "Edge", "Application", "msedge.exe")
         if os.path.isfile(edge):
-            subprocess.Popen([edge, "--app=" + url, "--user-data-dir=" + os.path.join(str(folder), "fenetre"),
+            return subprocess.Popen([edge, "--app=" + url, "--user-data-dir=" + os.path.join(str(folder), "fenetre"),
                               "--no-first-run", "--no-default-browser-check", "--disable-sync",
                               "--disable-background-networking", "--disable-component-update", "--window-size=1440,900"])
-            return
     webbrowser.open(url)
+    return None
 
 
-def quit_with_window(server, grace=4, silence=180):
-    """Ferme l'application quand sa fenêtre se ferme."""
+def quit_with_window(server, window, grace=4, silence=180, young=15):
+    """Ferme l'application quand sa fenêtre se ferme. Réduite, elle continue de travailler.
+
+    window : le processus de la fenêtre, s'il est connu. Quand Edge est déjà ouvert avec ce profil,
+    ce processus lui passe la main et finit aussitôt : seules les demandes de la page comptent alors.
+    """
+    start = time.monotonic()
+
     def watch():
-        quiet = 0                 # compté en tours : une mise en veille ne ferme pas l'application
+        quiet, process = 0, window    # compté en tours : une mise en veille ne ferme pas l'application
         while True:
             seen = server.requests
             time.sleep(1)
             quiet = quiet + 1 if server.requests == seen else 0
-            if quiet >= (grace if server.window_closed else silence):
+            if process and process.poll() is not None:
+                if time.monotonic() - start > young:
+                    return server.shutdown()
+                process = None
+            if quiet >= (grace if server.window_closed else silence) and (server.window_closed or not process):
                 return server.shutdown()
     threading.Thread(target=watch, daemon=True).start()

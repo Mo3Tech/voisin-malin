@@ -16,5 +16,5 @@ with zipfile.ZipFile(dist / "voisin-malin.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root)
         if p.is_file() and rel.parts[0] not in ("dist", ".git") and "__pycache__" not in rel.parts:
-            z.write(p, Path("VoisinMalin") / rel)
+            z.write(p, Path("Voisin-Malin") / rel)
 print("Créé :", dist / "voisin-malin.pyz", dist / "voisin-malin.zip")

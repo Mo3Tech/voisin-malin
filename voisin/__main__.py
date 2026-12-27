@@ -2,13 +2,14 @@
 import argparse
 import json
 import os
+import socket
 import sys
 import time
 
 from . import __version__, capture, discover, windows
-from .app import App, data_dir
+from .app import App, data_dir, own_mac
 from .filters import FilterError, compile_filter
-from .packets import decode
+from .packets import LINK_RAW, decode
 
 WINDOW = sys.platform == "win32" and getattr(sys, "frozen", False)      # voisin-malin.exe
 
@@ -64,6 +65,7 @@ def ask_consent():
     if not sys.stdin or not sys.stdin.isatty():
         raise ValueError("Confirmez que vous avez le droit d'analyser ce réseau : ajoutez --autorise.")
     print("Utilisez Voisin Malin seulement sur un réseau qui vous appartient, ou avec l'accord écrit de son propriétaire.")
+    print("Les données restent sur ce PC. Pour trouver le nom des appareils, il interroge votre serveur DNS habituel.")
     if input("Avez-vous ce droit ? (oui/non) ").strip().lower() not in ("o", "oui"):
         raise ValueError("Analyse annulée.")
     app.consent()
@@ -79,18 +81,19 @@ def interface(args):
         fake.fill(app)
     else:
         app.refresh_network()
+    alone = True
     try:
         server = Server(app, getattr(args, "port", 8765))
     except OSError:
         if hasattr(args, "port"):
             raise
-        server = Server(app, 0)                  # 8765 déjà pris : port libre au hasard
+        server, alone = Server(app, 0), False    # 8765 déjà pris : port libre au hasard
     print("Voisin Malin est ouvert ici : %s\nGardez cette fenêtre ouverte. Ctrl+C pour arrêter." % server.url, flush=True)
     if not getattr(args, "no_browser", False):
         if WINDOW:
-            windows.close_inbound()              # reste possible d'un arrêt brutal
-            windows.open_window(server.url, data_dir())
-            windows.quit_with_window(server)
+            if alone:                            # sinon, l'exception sert peut-être à l'autre fenêtre
+                windows.close_inbound()          # reste possible d'un arrêt brutal
+            windows.quit_with_window(server, windows.open_window(server.url, data_dir()))
         else:
             webbrowser.open(server.url)
     try:
@@ -105,8 +108,6 @@ def scan(args):
     hosts, subnet = discover.targets(net["subnet"], net["ip"])
     public = (discover.public_ip() or "indisponible") if args.public_ip else None
     found = discover.sweep(hosts)
-    import socket
-    from .app import own_mac
     known = discover.names(list(found))
     found[net["ip"]], known[net["ip"]] = own_mac(net), socket.gethostname()
     rows = [{"ip": ip, "nom": known.get(ip, "inconnu"), "mac": found[ip] or "inconnue",
@@ -148,11 +149,18 @@ def live(args):
     test, net, n = compile_filter(args.filter), discover.network_info(args.interface), 0
     link, get, close = capture.open_live(net["iface"], net["ip"], net["guid"])
     out = capture.PcapFile(args.write, link, args.rotate << 20, args.keep) if args.write else None
+    balance, warned = capture.Balance(net["ip"]), False
+    if capture.limit(link):
+        print(capture.limit(link) + ".", file=sys.stderr)
     try:
         while not args.count or n < args.count:
             got = get()
             if not got:
                 continue
+            if link == LINK_RAW and balance.one_way(got[1]) and not warned:
+                warned = True
+                print("Attention : seulement des paquets envoyés. Le pare-feu cache sans doute les paquets reçus. "
+                      "L'interface de Voisin Malin propose une exception temporaire.", file=sys.stderr, flush=True)
             p = decode(got[1], link, got[0])
             if test(p):
                 n += 1

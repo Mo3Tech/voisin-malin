@@ -7,6 +7,7 @@ import hmac
 import json
 import pkgutil
 import secrets
+import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +27,8 @@ MAX_UPLOAD = 300 << 20
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = sys.platform != "win32"      # Windows laisserait un autre programme prendre le même port
+    allow_reuse_port = False
 
     def __init__(self, app, port):
         super().__init__(("127.0.0.1", port), Handler)
@@ -33,6 +36,11 @@ class Server(ThreadingHTTPServer):
         self.requests, self.window_closed = 0, False
         self.hosts = {"127.0.0.1:%d" % self.server_port, "localhost:%d" % self.server_port}
         self.url = "http://127.0.0.1:%d/#%s" % (self.server_port, self.token)
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], ConnectionError):      # page fermée pendant une réponse
@@ -225,6 +233,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_monitor(self, app):
         if self.json().get("on"):
+            self.need_consent(app)
             app.start_monitor()
         else:
             app.stop_monitor.set()

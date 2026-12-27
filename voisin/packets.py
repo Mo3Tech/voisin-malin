@@ -82,7 +82,6 @@ def decode(raw, link=LINK_ETHERNET, ts=0.0, length=None):
     try:
         _link(p)
     except (struct.error, IndexError, ValueError, TypeError):
-        p.meta["broken"] = True
         p.info = (p.info + " [trame incomplète]").strip()
     return p
 
@@ -138,7 +137,7 @@ def _arp(p, o):
         raise ValueError
     smac, sip, tmac, tip = mac(r[o+8:o+14]), ip4(r[o+14:o+18]), mac(r[o+18:o+24]), ip4(r[o+24:o+28])
     p.src, p.dst = sip, tip
-    p.meta["arp"] = {"op": op, "mac": smac, "ip": sip, "target": tip}
+    p.meta["arp"] = {"op": op, "mac": smac, "ip": sip}
     p.info = "Qui a %s ? Répondre à %s" % (tip, sip) if op == 1 else "%s est à %s" % (sip, smac)
     p.layer("ARP", ("Opération", "demande" if op == 1 else "réponse", o + 6, 2),
             ("MAC source", smac, o + 8, 6), ("IP source", sip, o + 14, 4),
@@ -230,7 +229,6 @@ def _transport(p, num, o, end):
         kind, code = r[o], r[o + 1]
         p.info = (ICMP_TYPES if num == 1 else ICMP6_TYPES).get(kind, "type %d" % kind)
         p.info = p.info[0].upper() + p.info[1:]
-        p.meta["icmp"] = kind
         if num == 58 and kind == 136 and end >= o + 32 and r[o + 24] == 2:
             p.meta["ndp"] = {"ip": ip6(r[o+8:o+24]), "mac": mac(r[o+26:o+32])}
         p.layer(p.proto, ("Type", "%d, %s" % (kind, p.info), o, 1), ("Code", code, o + 1, 1))

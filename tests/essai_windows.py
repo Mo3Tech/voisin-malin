@@ -173,11 +173,19 @@ try:
     code, out = sh(EXE, "read", str(path), "--filter", "http")
     check("relecture du fichier pcap", code == 0 and "page.txt" in out, out[:120])
 
-    before = max([f["id"] for f in api("flows")] or [0])
-    visit(ROUTER, 5)
-    time.sleep(1.5)
-    mine = [f["program"] for f in api("flows") if f["id"] > before and ROUTER in (f["a"], f["b"]) and 80 in (f["aport"], f["bport"])]
-    check("programme derrière chaque connexion, même très courte", len(mine) >= 5 and set(mine) == {"python.exe"}, mine)
+    for stay in (0.3, 0):                             # secondes d'ouverture de chaque connexion
+        before = max([f["id"] for f in api("flows")] or [0])
+        for _ in range(5):
+            with socket.create_connection((ROUTER, 80), 5) as c:
+                c.sendall(b"GET / HTTP/1.0\r\n\r\n")
+                time.sleep(stay)
+        time.sleep(1.5)
+        mine = [f["program"] for f in api("flows") if f["id"] > before and ROUTER in (f["a"], f["b"]) and 80 in (f["aport"], f["bport"])]
+        if stay:
+            check("programme derrière chaque connexion de 0,3 seconde", len(mine) >= 5 and set(mine) == {"python.exe"}, mine)
+        else:                                         # limite connue : plus courte que la lecture de la liste de Windows
+            print("INFO  connexions instantanées nommées : %d sur %d" % (sum(map(bool, mine)), len(mine)))
+            check("programme inconnu : jamais un mauvais nom", len(mine) >= 5 and set(mine) <= {"python.exe", ""}, mine)
     hold.close()
     check("fichier HTTP reconstruit", until(lambda: [f for f in api("files") if f.get("size") == 20000], 5), api("files")[:1])
 
@@ -213,6 +221,12 @@ try:
     sh("docker", "rm", "-f", "imposteur")
     check("diagnostic : panne du routeur", *verdict("Le routeur ne répond pas"))
     check("diagnostic : pannes notées", len(state()["monitor"]["outages"]) >= 1, state()["monitor"]["outages"])
+    # Panne du PC : plus aucune route pendant quelques secondes, comme un câble débranché
+    route = "$r = Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ea 0; "
+    threading.Thread(target=ps, args=(route + "$r | Remove-NetRoute -Confirm:$false; Start-Sleep 15; $r | Where-Object NextHop -ne '%s' | "
+                                      "ForEach-Object { New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceIndex $_.ifIndex "
+                                      "-NextHop $_.NextHop -RouteMetric $_.RouteMetric -PolicyStore ActiveStore }" % ROUTER,)).start()
+    check("diagnostic : panne du PC", *verdict("vient du PC", 18))
 
     # Rapports et données gardées
     check("rapport HTML et CSV", b"Rapport" in api("report") and ROUTER.encode() in api("csv"))

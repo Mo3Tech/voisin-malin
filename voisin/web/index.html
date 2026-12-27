@@ -36,7 +36,7 @@
     </div>
     <div class="side">
       <div class="glass" id="device" hidden></div>
-      <div class="glass grow">
+      <div class="glass">
         <div class="head"><h2 id="device-title">Appareils</h2><span><button data-save="csv">Exporter en CSV</button> <button data-save="report">Créer le rapport</button></span></div>
         <div class="scroll"><table id="devices"><thead><tr><th>Nom<th>Adresse IP<th>État<th>Type probable<th>Fabricant<th>Ports<th>Adresse MAC</thead><tbody></tbody></table></div>
       </div>
@@ -46,7 +46,7 @@
   <section id="trafic" class="view" hidden>
     <div class="glass tools">
       <button id="capture" class="main">Démarrer la capture</button>
-      <label class="pick">Carte <select id="iface"><option value="">Principale</option></select></label>
+      <label>Carte <select id="iface"><option value="">Principale</option></select></label>
       <label class="file">Ouvrir un fichier<input type="file" id="file" accept=".pcap,.pcapng,.cap"></label>
       <button data-save="pcap">Enregistrer en pcap</button>
       <button id="clear">Vider</button>
@@ -57,12 +57,12 @@
       <button id="inbound">Autoriser jusqu'à l'arrêt de la capture</button>
     </div>
     <div class="row">
-      <div class="glass wide"><div class="head"><h2>Débit</h2><p class="note" id="rate"></p></div><svg id="chart" preserveAspectRatio="none" role="img" aria-label="Débit des deux dernières minutes"></svg></div>
+      <div class="glass"><div class="head"><h2>Débit</h2><p class="note" id="rate"></p></div><svg id="chart" preserveAspectRatio="none" role="img" aria-label="Débit des deux dernières minutes"></svg></div>
       <div class="glass"><h2>Protocoles</h2><ul id="protos" class="meter"></ul></div>
       <div class="glass"><h2>Plus gros échanges</h2><ul id="talkers" class="meter"></ul></div>
       <div class="glass"><h2>Diagnostic</h2><ul id="diag" class="facts"></ul></div>
     </div>
-    <div class="glass grow">
+    <div class="glass">
       <form id="filter-form" class="tools">
         <label class="search">Filtre <input id="filter" spellcheck="false" autocomplete="off" placeholder="dns ou (port == 443 et ip == 192.168.1.20)"></label>
         <button>Appliquer</button><button type="button" id="follow" aria-pressed="true">Suivre le direct</button>
@@ -75,7 +75,7 @@
   </section>
 
   <section id="conversations" class="view" hidden>
-    <div class="glass grow"><div class="head"><h2>Conversations</h2><input id="flow-search" type="search" placeholder="Chercher un site, une adresse, un programme" aria-label="Chercher"></div>
+    <div class="glass"><div class="head"><h2>Conversations</h2><input id="flow-search" type="search" placeholder="Chercher un site, une adresse, un programme" aria-label="Chercher"></div>
       <div class="scroll full"><table id="flows"><thead><tr><th>De<th>Vers<th>Site<th>Programme<th>Protocole<th>Envoyé<th>Reçu<th>Délai<th>Pertes</thead><tbody></tbody></table>
       <p class="empty" id="flows-empty">Aucune conversation. Démarrez la capture dans Trafic.</p></div></div>
     <div class="glass"><div class="head"><h2>Fichiers non chiffrés</h2><button id="files">Chercher</button></div><ul id="file-list" class="facts"><li>Voisin Malin peut reconstruire les fichiers passés en HTTP simple.</li></ul></div>
@@ -93,7 +93,7 @@
 <dialog id="consent" class="glass">
   <h2>Avant de commencer</h2>
   <p>Voisin Malin interroge les appareils du réseau et peut lire le trafic qui passe par cet ordinateur. Utilisez-le seulement sur un réseau qui vous appartient, ou avec l'accord écrit de son propriétaire.</p>
-  <p>Tout reste sur cet ordinateur. Rien n'est envoyé ailleurs.</p>
+  <p>Les données restent sur cet ordinateur. Pour trouver le nom des appareils, Voisin Malin demande leurs adresses locales à votre serveur DNS habituel.</p>
   <button class="main" id="agree">J'ai le droit d'analyser ce réseau</button>
 </dialog>
 <dialog id="stream" class="glass"><div class="head"><h2>Contenu de la conversation</h2><button id="stream-close">Fermer</button></div><p class="note">Peut contenir des renseignements personnels ou des mots de passe.</p><div id="stream-body"></div></dialog>

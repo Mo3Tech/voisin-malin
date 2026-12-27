@@ -37,6 +37,7 @@ class App:
         self.scan_state = {"on": False, "text": "", "done": 0, "total": 0, "last": None, "error": ""}
         self.monitor_state = {"on": False, "verdict": "", "level": "", "history": deque(maxlen=720), "outages": []}
         self.stop_monitor = threading.Event()
+        self.route_ip, self.reread, self.routers_seen = "", 0, set()
         self.auto_scan = False
         threading.Thread(target=self._auto, daemon=True).start()
 
@@ -79,9 +80,12 @@ class App:
 
     def refresh_network(self):
         if not self.demo:
+            old, self.route_ip = self.net, discover.local_ip()
             self.net = discover.network_info(self.prefer)
-        self.engine.local_ips = {self.net["ip"]}
-        self.engine.quiet_sources = {self.net["ip"]}
+            if any(old.get(k) != self.net[k] for k in ("iface", "subnet", "gateway")):
+                self.engine.forget_neighbors()         # autre réseau : la même IP y désigne un autre appareil
+        self.engine.local_ips = {self.net["ip"], *self.net.get("ips6", ())}
+        self.engine.quiet_sources = set(self.engine.local_ips)
         self.engine.gateway = self.net["gateway"]
         return self.net
 
@@ -172,11 +176,10 @@ class App:
             if self.demo:
                 time.sleep(1.5)
                 return
-            hosts, st["range"] = discover.targets(self.net["subnet"], self.net["ip"])
+            hosts, _ = discover.targets(self.net["subnet"], self.net["ip"])
             found = discover.sweep(hosts, lambda a, b: st.update(done=a, total=b))
             st["text"] = "Recherche des noms"
             known = discover.names(list(found))
-            import socket
             self.seen(self.net["ip"], own_mac(self.net), socket.gethostname())
             for ip, hw in found.items():
                 if hw:
@@ -193,7 +196,12 @@ class App:
     def check_ports(self, key):
         d = self.devices[key]
         found = (d["ports"] or []) if self.demo else discover.scan_ports(d["ip"])
-        d["ports"], d["ports_at"] = found, time.time()
+        d["ports"] = found
+        if found or discover.ping(d["ip"]) is not None:        # appareil éteint : on ne sait pas, l'alerte reste
+            still = {p["port"] for p in found}
+            with self.lock:
+                for k in [k for k in self.engine.alerts if k[:2] == ("port", key) and k[2] not in still]:
+                    del self.engine.alerts[k]
         for p in found:
             if p["level"] == "grave":
                 self.engine.alert(("port", key, p["port"]), "grave",
@@ -219,11 +227,11 @@ class App:
             self.stop_capture = stop = threading.Event()
             self.capture_state.update(on=True, error="", lost=0, one_way=False, since=time.time(),
                                       source=self.net["iface"] or self.net["ip"],
-                                      limit="Npcap n'est pas installé : IPv4 seulement, sans ARP ni IPv6"
-                                      if sys.platform == "win32" and link == LINK_RAW else "")
+                                      limit=capture.limit(link))
+            balance = capture.Balance(self.net["ip"])
 
         def loop():
-            check, me, sent, received = 0, socket.inet_aton(self.net["ip"] or "0.0.0.0"), 0, 0
+            check = 0
             try:
                 while not stop.is_set():
                     got = read()
@@ -231,10 +239,8 @@ class App:
                         self.capture_state["lost"], check = read.lost(), time.time() + 1
                     if got:
                         self.engine.add(got[0], got[1], link)
-                        if link == LINK_RAW and not received:
-                            sent += got[1][12:16] == me
-                            received += got[1][16:20] == me
-                            self.capture_state["one_way"] = sent >= 20 and not received
+                        if link == LINK_RAW:
+                            self.capture_state["one_way"] = balance.one_way(got[1])
             except OSError as e:
                 self.capture_state["error"] = "La capture s'est arrêtée : %s" % e
             finally:
@@ -242,6 +248,7 @@ class App:
                     close()
                 except OSError:
                     pass
+                self.end_capture()                      # même après une erreur : l'exception du pare-feu est retirée
                 self.capture_state["on"] = self.capture_state["one_way"] = False
         threading.Thread(target=loop, daemon=True).start()
         if self.demo:
@@ -251,11 +258,17 @@ class App:
 
     def _watch(self, stop, link):
         """Programmes, dès qu'une connexion apparaît. Sans Npcap, table ARP du système toutes les 5 secondes."""
-        arp = 0
+        arp, me, started = time.time(), self.net["ip"], time.time()
         while not stop.is_set():
+            if time.time() - started > 5 and not discover.has_address(me):
+                self.capture_state["error"] = "La carte réseau a changé d'adresse. Relancez la capture."
+                return self.end_capture()
             self.engine.need_program.clear()
-            self.engine.learn_programs(programs.owners())
-            if link == LINK_RAW and time.time() > arp:
+            found = programs.owners()
+            if stop.is_set():                           # un fichier a peut-être été ouvert entre-temps
+                return
+            self.engine.learn_programs(found)
+            if link == LINK_RAW and time.time() >= arp:
                 for ip, hw in discover.arp_table().items():
                     self.engine.neighbor(ip, hw)
                 arp = time.time() + 5
@@ -310,23 +323,38 @@ class App:
     def measure(self):
         if self.demo:
             from . import demo
-            gate, net, dns = demo.health()
-        else:
-            if discover.local_ip().startswith(("127.", "169.254.", "0.")):
-                return self.record(time.time(), None, None, None, False)
-            gw = self.net["gateway"]
-            gate = discover.ping(gw) if gw else None
-            if gate is None and gw:      # certains routeurs ignorent le ping
-                gate = discover.tcp_probe(gw, 80, 1) or discover.tcp_probe(gw, 53, 1)
-            net = discover.tcp_probe("1.1.1.1", 443) or discover.tcp_probe("8.8.8.8", 443)
-            servers = self.net["dns"][:2]
-            dns = (next((ms for ms in map(discover.dns_probe, servers) if ms is not None), None) if servers
-                   else discover.system_dns_probe())
-        self.record(time.time(), gate, net, dns)
+            return self.record(time.time(), *demo.health())
+        here = discover.local_ip()
+        if discover.offline(here):
+            return self.record(time.time(), None, None, None, False)
+        if here != self.route_ip:
+            self.refresh_network()
+        found = self._probe()
+        if judge(*found)[1] == "panne" and time.time() > self.reread:        # avant d'accuser quelqu'un : la passerelle ou le DNS ont pu changer
+            before = self.net
+            self.refresh_network()
+            self.reread = time.time() + 30
+            if self.net != before:
+                found = self._probe()
+        self.record(time.time(), *found)
+
+    def _probe(self):
+        """Délais du routeur, d'Internet et du DNS en millisecondes, ou None."""
+        gw = self.net["gateway"]
+        gate = discover.ping(gw) if gw else None
+        if gate is None and gw:          # certains routeurs ignorent le ping
+            gate = discover.tcp_probe(gw, 80, 1) or discover.tcp_probe(gw, 53, 1)
+        if gate is not None:
+            self.routers_seen.add(gw)
+        net = discover.tcp_probe("1.1.1.1", 443) or discover.tcp_probe("8.8.8.8", 443)
+        servers = self.net["dns"][:2]
+        dns = (next((ms for ms in map(discover.dns_probe, servers) if ms is not None), None) if servers
+               else discover.system_dns_probe())
+        return gate, net, dns
 
     def record(self, now, gate, net, dns, connected=True):
         st = self.monitor_state
-        verdict, level = judge(gate, net, dns, connected)
+        verdict, level = judge(gate, net, dns, connected, self.net["gateway"] in self.routers_seen)
         st["history"].append([now, gate, net, dns])
         old = st["level"]
         st["verdict"], st["level"] = verdict, level
@@ -338,11 +366,14 @@ class App:
             st["outages"][-1]["end"] = now
 
 
-def judge(gate, net, dns, connected=True):
+def judge(gate, net, dns, connected=True, router_known=True):
     """D'où vient le problème ? L'ordre compte : du plus proche au plus loin."""
     if not connected:
         return ("Cet ordinateur n'a pas d'adresse réseau. Le problème vient du PC : Wi-Fi coupé, câble débranché "
                 "ou carte désactivée.", "panne")
+    if net is None and gate is None and not router_known:
+        return ("Ni le routeur ni Internet ne répondent. Ce routeur n'a jamais répondu à nos tests : la panne peut venir "
+                "de lui ou du fournisseur. Redémarrez d'abord le routeur.", "panne")
     if net is None and gate is None:
         return "Le routeur ne répond pas. Le problème est chez vous : Wi-Fi, câble ou routeur.", "panne"
     if net is None:

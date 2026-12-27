@@ -3,10 +3,12 @@ import json
 import os
 import random
 import struct
+import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from voisin import demo as d
 from voisin.app import App, judge
@@ -201,8 +203,37 @@ class Extras(unittest.TestCase):
         e.learn_programs({})
         self.assertEqual(e.list_flows()[0]["program"], "navigateur.exe")
 
-    def test_program_of_a_short_connection(self):
-        # Réel : une connexion ouverte et fermée en 0,3 seconde garde le nom de son programme.
+    def test_ipv6_belongs_to_this_pc(self):
+        import socket
+        a = App(tempfile.mkdtemp())
+        with mock.patch("voisin.discover.network_info", return_value=dict(d.NET, ips6=["2001:db8::20"])):
+            a.refresh_network()
+        frame = d.tcp(ME, 5000, OUT, 443, 2)
+        head = bytes([0x60, 0, 0, 0, 0, len(frame) - 34, 6, 64])
+        v6 = frame[:12] + bytes([0x86, 0xDD]) + head + socket.inet_pton(socket.AF_INET6, "2001:db8::20") + \
+            socket.inet_pton(socket.AF_INET6, "2001:db8::99") + frame[34:]
+        a.engine.learn_programs({("TCP", 5000): "navigateur.exe"})
+        a.engine.add(1, v6, 1)
+        self.assertEqual(a.engine.list_flows()[0]["program"], "navigateur.exe")
+        self.assertEqual(a.engine.summary()["series"][-1][1], 0)          # envoyé, et non reçu
+
+    def test_gateway_sharing_a_mac(self):
+        e = Engine()
+        e.gateway = "192.168.1.1"
+        e.neighbor("192.168.1.66", "00:00:5e:00:53:42")
+        self.assertFalse(e.alerts)
+        e.neighbor("192.168.1.1", "00:00:5e:00:53:42")
+        self.assertIn("192.168.1.66", list(e.alerts.values())[0]["evidence"])
+
+    def test_shared_port_names_both_programs(self):
+        from voisin.programs import share
+        out = {}
+        for name in ("a.exe", "b.exe", "a.exe"):
+            share(out, ("UDP", 5353), name)
+        self.assertEqual(out, {("UDP", 5353): "a.exe ou b.exe"})
+
+    def test_programs_are_read_quickly(self):
+        # Réel : la liste du système donne le programme d'une connexion, assez vite pour voir les plus courtes.
         import socket
         from voisin.programs import owners
         with socket.create_server(("127.0.0.1", 0)) as s, socket.create_connection(s.getsockname()) as c:
@@ -275,11 +306,69 @@ class Application(unittest.TestCase):
         self.assertIn("Microsoft", maker("00:15:5d:01:02:03"))
         self.assertEqual([maker("da:a1:19:00:00:3c"), maker("")], ["", ""])      # MAC aléatoire, MAC inconnue
 
+    def test_no_network_no_scan(self):
+        for ip in ("127.0.0.1", "169.254.10.10"):
+            with self.assertRaises(ValueError):
+                targets(ip + "/16", ip)
+
+    def test_silent_router_is_not_blamed(self):
+        self.assertIn("fournisseur", judge(None, None, None, router_known=False)[0])
+
+    def test_diagnosis_follows_the_network(self):
+        a = App(self.dir.name)
+        nets = [dict(d.NET), dict(d.NET, ip="10.0.0.5", subnet="10.0.0.0/24", gateway="10.0.0.1", dns=["10.0.0.1"])]
+        here = {"n": 0}
+        with mock.patch("voisin.discover.network_info", side_effect=lambda p: dict(nets[here["n"]])), \
+                mock.patch("voisin.discover.local_ip", side_effect=lambda: nets[here["n"]]["ip"]), \
+                mock.patch("voisin.discover.ping", side_effect=lambda ip: 2.0 if ip == nets[here["n"]]["gateway"] else None), \
+                mock.patch("voisin.discover.tcp_probe", side_effect=lambda ip, *x: 9.0 if ip == "1.1.1.1" else None), \
+                mock.patch("voisin.discover.dns_probe", side_effect=lambda ip: 5.0 if ip in nets[here["n"]]["dns"] else None):
+            a.refresh_network()
+            a.engine.neighbor("192.168.1.1", "00:00:5e:00:53:01")
+            a.measure()
+            self.assertEqual(a.monitor_state["level"], "bon")
+            here["n"] = 1                             # autre réseau Wi-Fi
+            a.measure()
+            self.assertEqual(a.monitor_state["level"], "bon")
+            self.assertFalse(a.engine.arp)            # sinon : fausse alerte de passerelle
+            nets[1]["dns"] = ["10.0.0.2"]             # même adresse, autre DNS
+            a.measure()
+            self.assertEqual(a.monitor_state["level"], "bon")
+
+    def test_closed_port_ends_its_alert(self):
+        a = self.app()
+        key = a.seen("192.168.1.99", d.MACS["192.168.1.99"])["key"]
+        telnet = {"port": 23, "service": "Telnet", "level": "grave", "why": "", "todo": "", "banner": ""}
+        with mock.patch("voisin.discover.scan_ports", side_effect=[[telnet], [], []]), \
+                mock.patch("voisin.discover.ping", side_effect=[None, 1.0]):
+            a.check_ports(key)
+            a.check_ports(key)                        # appareil éteint : on ne sait pas, l'alerte reste
+            self.assertEqual(len(a.engine.alerts), 1)
+            a.check_ports(key)
+            self.assertFalse(a.engine.alerts)
+
+    def test_dead_capture_closes_the_firewall(self):
+        from voisin import app as module
+        def broken():
+            time.sleep(0.2)
+            raise OSError("carte débranchée")
+        a = self.app()
+        with mock.patch.object(module.capture, "open_live", return_value=(1, broken, lambda: None)), \
+                mock.patch.object(module.windows, "close_inbound") as closed, mock.patch.object(a, "demo", False), \
+                mock.patch.object(a, "refresh_network"):
+            a.start_capture()
+            a.inbound_allowed = True
+            end = time.time() + 5
+            while a.capture_state["on"] and time.time() < end:
+                time.sleep(0.02)
+            self.assertIn("carte débranchée", a.capture_state["error"])
+            self.assertTrue(closed.called and a.stop_capture.is_set() and not a.inbound_allowed)
+
     def test_public_range_is_refused(self):
         with self.assertRaises(ValueError):
             targets("8.8.8.0/24", "8.8.8.1")
         hosts, _ = targets("10.0.0.0/8", "10.1.2.3")
-        self.assertLessEqual(len(hosts), 1024)
+        self.assertIn(len(hosts), range(200, 1025))
 
     def test_exports_are_safe(self):
         a = self.app()
@@ -313,7 +402,7 @@ class Web(unittest.TestCase):
         self.addCleanup(s.server_close)
         t = threading.Thread(target=s.serve_forever, daemon=True)
         t.start()
-        quit_with_window(s, grace=2)
+        quit_with_window(s, None, grace=2)
         self.s, first = s, self.s
         self.ask("POST", "/api/bye", b"{}")
         self.ask("GET", "/api/state")                 # simple rechargement : on reste ouvert
@@ -325,8 +414,6 @@ class Web(unittest.TestCase):
         self.s = first
 
     def test_one_way_capture(self):
-        import socket
-        from unittest import mock
         frames = [d.tcp(ME, 5000, OUT, 443)[14:]] * 25
         def read():
             return (time.time(), frames.pop()) if frames else time.sleep(0.01)
@@ -343,6 +430,27 @@ class Web(unittest.TestCase):
             time.sleep(0.3)
             self.assertFalse(app.capture_state["one_way"])
             app.end_capture()
+
+    def test_port_is_exclusive(self):
+        with self.assertRaises(OSError):
+            Server(self.app, self.s.server_port)
+
+    def test_minimised_window_keeps_running(self):
+        from voisin.windows import quit_with_window
+        import subprocess
+        window = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(window.wait)
+        self.addCleanup(window.kill)
+        s = Server(self.app, 0)
+        self.addCleanup(s.server_close)
+        t = threading.Thread(target=s.serve_forever, daemon=True)
+        t.start()
+        quit_with_window(s, window, silence=1, young=1)
+        t.join(4)
+        self.assertTrue(t.is_alive())                 # aucune demande, mais la fenêtre existe encore
+        window.kill()
+        t.join(5)
+        self.assertFalse(t.is_alive())
 
     def test_protection(self):
         self.assertEqual(self.ask("GET", "/api/state", token="non")[0], 401)

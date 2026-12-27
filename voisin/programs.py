@@ -53,6 +53,13 @@ def _process_name(pid):
     return name
 
 
+def share(out, key, name):
+    """Un port UDP peut servir à plusieurs programmes : on les nomme tous, sans en choisir un au hasard."""
+    known = out.get(key, "")
+    if name and name not in known.split(" ou "):
+        out[key] = known + " ou " + name if known else name
+
+
 def _windows():
     """Tables TCP et UDP du système. Beaucoup plus rapide que netstat : une connexion courte est vue."""
     api, out = ctypes.WinDLL("iphlpapi"), {}
@@ -75,8 +82,7 @@ def _windows():
             pid = struct.unpack_from("<I", data, at + pid_at)[0]
             if pid:                                         # 0 : connexion déjà fermée
                 name = _process_name(pid)
-                if name:
-                    out[(proto, struct.unpack_from(">H", data, at + port_at)[0])] = name
+                share(out, (proto, struct.unpack_from(">H", data, at + port_at)[0]), name)
     return out
 
 
