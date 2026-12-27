@@ -65,3 +65,33 @@ jobs:
         with:
           name: voisin-malin-${{ matrix.os }}
           path: dist/
+
+  # Un repère v* publie l'exécutable que les essais viennent de valider, sans le reconstruire.
+  publier:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [tests, exe]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: voisin-malin-windows-2022
+          path: dist
+      - name: Version publiée
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum voisin-malin.exe voisin-malin.zip | tee SHA256SUMS.txt
+          python3 - > notes.md <<'FIN'
+          import hashlib, os
+          from pathlib import Path
+          empreinte = hashlib.sha256(Path("voisin-malin.exe").read_bytes()).hexdigest()
+          notes = Path("../docs/version.md").read_text("utf-8")
+          print(notes.replace("@@EMPREINTE@@", empreinte))
+          FIN
+          gh release create "$GITHUB_REF_NAME" voisin-malin.exe voisin-malin.zip SHA256SUMS.txt \
+            --title "Voisin Malin ${GITHUB_REF_NAME#v}" --notes-file notes.md --prerelease

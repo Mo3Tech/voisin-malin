@@ -55,7 +55,25 @@ site contient exemple
 
 ## Ce qui est testé
 
-@@TABLEAU@@
+Chaque fonction est essayée automatiquement dans `voisin-malin.exe`, sous Windows Server 2022 et 2025, sur un petit réseau isolé créé pour l'essai. Vous pouvez relire l'essai dans [essai_windows.py](tests/essai_windows.py).
+
+| Fonction | Testée | Résultat | Limite connue |
+|---|---|---|---|
+| Appareils : nom, IP, MAC, fabricant, première apparition | Oui | Réussi | Le nom vérifié est celui du PC. Un appareil qui n'annonce pas le sien reste « Sans nom ». |
+| Alerte pour un nouvel appareil | Oui | Réussi | La première analyse sert de référence : tout y est considéré comme connu. |
+| Capture des paquets envoyés et reçus | Oui | Réussi | Sans Npcap : IPv4 seulement, et une exception du pare-feu à accepter. |
+| Filtres par IP, port et protocole | Oui | Réussi | |
+| Export et relecture en pcap | Oui | Réussi | Les 50 000 derniers paquets au plus. |
+| Programme derrière chaque connexion | Oui | Réussi dès 0,3 seconde | Une connexion presque instantanée peut rester « inconnu » : 4 sur 5 dans l'essai. |
+| Panne du PC, du routeur, du DNS ou du fournisseur | Oui, les quatre | Réussi | Si votre routeur ignore les tests, l'application dit qu'elle hésite entre lui et le fournisseur. |
+| Ports à risque, avec gravité et correction | Oui | Réussi | 37 ports connus, pas les 65 535. |
+| Fausse passerelle, avec gravité et correction | Oui | Réussi | Une fausse passerelle déjà en place au lancement peut passer inaperçue. |
+| Double-clic, fenêtre, fermeture, mode démo | Oui | Réussi | |
+| Message clair sans droits d'administrateur | Oui | Réussi | Le vrai clic sur la fenêtre des droits de Windows n'est pas automatisable. |
+| Capture avec Npcap (ARP et IPv6) | **Non** | | Npcap n'est pas installé sur les machines d'essai. |
+| Vrai PC avec Windows 10 ou 11 | **Non** | | À essayer avant une version définitive. |
+
+Les tests du code passent aussi sous Windows, Linux et macOS, avec Python 3.9 et 3.13, et une vraie capture est faite sur chacun.
 
 ## Limites
 
@@ -71,8 +89,8 @@ site contient exemple
 - **Lecture seule.** Voisin Malin n'attaque rien, ne devine aucun mot de passe et ne change rien sur les appareils.
 - **Votre accord d'abord.** Au premier lancement, il demande de confirmer que vous avez le droit d'analyser ce réseau.
 - **Vos données restent sur votre PC.** La liste des appareils est gardée dans `%LOCALAPPDATA%\VoisinMalin`. Les paquets restent en mémoire et disparaissent à la fermeture, sauf si vous les enregistrez. Un fichier pcap peut contenir des renseignements personnels.
-- **Internet, seulement si vous le demandez.** Démarrer la section Santé contacte 1.1.1.1 ou 8.8.8.8, et l'option `--public-ip` contacte api.ipify.org. La recherche du nom des appareils passe par votre serveur DNS habituel.
-- **Pare-feu.** Le pare-feu Windows cache les paquets reçus. Voisin Malin vous propose une exception pour lui seul, puis la retire quand la capture s'arrête.
+- **Internet, seulement si vous le demandez.** Démarrer la section Santé contacte 1.1.1.1 ou 8.8.8.8, et l'option `--public-ip` contacte api.ipify.org. Pour trouver le nom des appareils, l'analyse demande leurs adresses locales à votre serveur DNS habituel.
+- **Pare-feu.** Le pare-feu Windows cache les paquets reçus. Voisin Malin vous propose une exception pour son seul fichier, puis la retire quand la capture s'arrête. Après un arrêt brutal, il la retire au prochain lancement. Depuis le code source, l'exception vise Python.
 - **Interface locale.** Elle s'ouvre dans une fenêtre Microsoft Edge, n'écoute que sur votre ordinateur et exige un jeton secret.
 
 ## Ligne de commande

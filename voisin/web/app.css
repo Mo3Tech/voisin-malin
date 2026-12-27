@@ -82,10 +82,10 @@ nav b { background: var(--red); color: var(--on); padding: 0 7px; font-weight: 6
 .empty { padding: 32px 0; text-align: center; }
 
 #reseau { flex-direction: row; align-items: flex-start; }
-.board { flex: 0 0 min(36%, 520px); position: sticky; top: 92px; }
+.board { flex: 0 0 min(29%, 520px); position: sticky; top: 92px; }
 .side { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.grid { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; margin: 12px 0; }
-.grid > * { aspect-ratio: 1.25; min-height: 0; padding: 0; border: 1px solid var(--rule); background: rgb(var(--pane) / .22); font-size: 11px; justify-content: center; font-variant-numeric: tabular-nums; }
+.grid { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; margin: 12px 0; }
+.grid > * { aspect-ratio: 1.25; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--rule); background: rgb(var(--pane) / .22); font-size: 10px; justify-content: center; font-variant-numeric: tabular-nums; }
 .grid button { color: var(--on); border-color: transparent; }
 .grid .known { background: var(--blue); } .grid .watch { background: var(--red); }
 .grid .away { background: none; border: 2px solid var(--blue); color: var(--ink); }

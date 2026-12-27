@@ -150,9 +150,8 @@ try:
     until(lambda: state()["capture"]["on"], 10)
     st = until(lambda: visit(ROUTER, 4) or (state()["capture"]["one_way"] and state()), 20)
     print("INFO  pare-feu bloquant repéré :", bool(st), "|", state()["capture"], flush=True)
-    if st:
-        check("capture : le blocage du pare-feu est signalé, puis levé", "error" not in api("inbound", {}))
-        time.sleep(1)
+    check("capture : le blocage du pare-feu est signalé, puis levé", "error" not in api("inbound", {}) and st)
+    time.sleep(1)
     visit(ROUTER, 4)
     hold = urllib.request.urlopen("http://%s/page.txt" % ROUTER, timeout=5)      # connexion ouverte : son programme est visible
 
@@ -223,10 +222,12 @@ try:
     check("diagnostic : pannes notées", len(state()["monitor"]["outages"]) >= 1, state()["monitor"]["outages"])
     # Panne du PC : plus aucune route pendant quelques secondes, comme un câble débranché
     route = "$r = Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ea 0; "
-    threading.Thread(target=ps, args=(route + "$r | Remove-NetRoute -Confirm:$false; Start-Sleep 15; $r | Where-Object NextHop -ne '%s' | "
+    cut = threading.Thread(target=ps, args=(route + "$r | Remove-NetRoute -Confirm:$false; Start-Sleep 15; $r | Where-Object NextHop -ne '%s' | "
                                       "ForEach-Object { New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceIndex $_.ifIndex "
-                                      "-NextHop $_.NextHop -RouteMetric $_.RouteMetric -PolicyStore ActiveStore }" % ROUTER,)).start()
+                                      "-NextHop $_.NextHop -RouteMetric $_.RouteMetric -PolicyStore ActiveStore }" % ROUTER,))
+    cut.start()
     check("diagnostic : panne du PC", *verdict("vient du PC", 18))
+    cut.join(60)                                      # la machine d'essai retrouve sa route
 
     # Rapports et données gardées
     check("rapport HTML et CSV", b"Rapport" in api("report") and ROUTER.encode() in api("csv"))
