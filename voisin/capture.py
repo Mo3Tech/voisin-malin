@@ -1,6 +1,6 @@
 """Sources de paquets : carte réseau en direct, et fichiers pcap ou pcapng."""
 import ctypes
-import ctypes.util
+import ctypes
 import io
 import os
 import socket
@@ -34,8 +34,8 @@ def open_live(iface, local_ip, guid=""):
     except PermissionError:
         raise CaptureError(
             "La capture demande des droits d'administrateur. " +
-            ("Fermez Damier, puis rouvrez-le depuis un terminal « Exécuter en tant qu'administrateur »."
-             if sys.platform == "win32" else "Relancez Damier avec sudo.")) from None
+            ("Fermez Voisin Malin, puis rouvrez-le par clic droit, « Exécuter en tant qu'administrateur »."
+             if sys.platform == "win32" else "Relancez Voisin Malin avec sudo.")) from None
     except OSError as e:
         raise CaptureError("Impossible d'ouvrir la carte réseau : %s" % e) from None
 
@@ -47,18 +47,33 @@ class _Header(ctypes.Structure):
 
 
 def load_pcap():
-    """Bibliothèque pcap déjà présente sur la machine, ou None."""
+    """Bibliothèque pcap de Npcap, si elle est déjà installée. Sinon None."""
     try:
-        if sys.platform == "win32":
-            folder = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "Npcap")
-            if not os.path.isdir(folder):
-                return None
-            os.add_dll_directory(folder)
-            return ctypes.CDLL(os.path.join(folder, "wpcap.dll"))
-        name = ctypes.util.find_library("pcap")
-        return ctypes.CDLL(name) if name else None
+        folder = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "Npcap")
+        if not os.path.isdir(folder):
+            return None
+        os.add_dll_directory(folder)
+        return ctypes.CDLL(os.path.join(folder, "wpcap.dll"))
     except OSError:
         return None
+
+
+def limit(link):
+    """Ce que la capture ne voit pas, faute de Npcap."""
+    return ("Npcap n'est pas installé : IPv4 seulement, sans ARP ni IPv6"
+            if sys.platform == "win32" and link == LINK_RAW else "")
+
+
+class Balance:
+    """Repère une capture IPv4 qui voit les paquets envoyés, mais aucun reçu : le pare-feu les cache."""
+    def __init__(self, ip):
+        self.me, self.sent, self.received = socket.inet_aton(ip or "0.0.0.0"), 0, 0
+
+    def one_way(self, raw):
+        if not self.received:
+            self.sent += raw[12:16] == self.me
+            self.received += raw[16:20] == self.me
+        return self.sent >= 20 and not self.received
 
 
 def open_pcap(lib, device):

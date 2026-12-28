@@ -1,4 +1,5 @@
 """Mémoire de la capture : paquets, conversations, statistiques et alertes."""
+import itertools
 import threading
 import time
 from collections import Counter, OrderedDict, defaultdict, deque
@@ -46,6 +47,7 @@ class Engine:
         self.quiet_sources = set()       # nos propres analyses ne sont pas des attaques
         self.alerts = OrderedDict()
         self.programs = {}
+        self.need_program = threading.Event()      # une connexion attend le nom de son programme
         self.clear()
 
     def clear(self):
@@ -60,6 +62,10 @@ class Engine:
             self.diag, self.dns_wait, self.dns_times = Counter(), OrderedDict(), deque(maxlen=200)
             for key in [k for k in self.alerts if k[0] not in ("nouveau", "port")]:
                 del self.alerts[key]     # ces deux alertes viennent de l'inventaire, pas de la capture
+
+    def forget_neighbors(self):
+        with self.lock:
+            self.arp.clear()
 
     # ---- entrée des paquets ----
     def add(self, ts, raw, link, length=None):
@@ -91,6 +97,19 @@ class Engine:
         if len(self.talkers) > 4000:
             self.talkers = Counter(dict(self.talkers.most_common(2000)))
 
+    def _name_program(self, f):
+        for ip, port in (f.a, f.b):
+            if ip in self.local_ips and not f.program:
+                f.program = self.programs.get((f.transport, port), "")
+
+    def learn_programs(self, found):
+        """Reçoit {(transport, port local): programme} et complète les conversations récentes."""
+        with self.lock:
+            self.programs = found
+            for f in itertools.islice(reversed(self.flows.values()), 300):
+                if not f.program:
+                    self._name_program(f)
+
     def _flow(self, p):
         ends = (p.src, p.sport), (p.dst, p.dport)
         key = (p.transport,) + (ends if ends[0] <= ends[1] else ends[::-1])
@@ -104,10 +123,10 @@ class Engine:
         self.flows.move_to_end(key)
         bounded(self.flows, MAX_FLOWS)
         f.last, f.n = p.ts, p.n
-        if not f.program and self.programs:
-            for ip, port in ends:
-                if ip in self.local_ips:
-                    f.program = self.programs.get((p.transport, port), "")
+        if not f.program:
+            self._name_program(f)
+            if not f.program and f.pa + f.pb == 0:
+                self.need_program.set()
         if ends[0] == f.a:
             f.pa, f.ba = f.pa + 1, f.ba + p.length
         else:
@@ -157,6 +176,14 @@ class Engine:
             old = self.arp.get(ip)
             self.arp[ip] = mac
             bounded(self.arp, 5000)
+            twin = "" if ip != self.gateway or old == mac else next(
+                (x for x, hw in self.arp.items() if hw == mac and x != ip and ":" not in x), "")
+        if twin:
+            self.alert(("jumeau", ip), "moyen", "La passerelle et %s ont la même adresse MAC" % twin,
+                       "Un appareil se fait peut-être passer pour la passerelle afin de lire le trafic. Un routeur "
+                       "à plusieurs adresses ou un répéteur Wi-Fi donne le même signe.",
+                       "Comparez la MAC avec l'étiquette du routeur. Si elle ne correspond pas, débranchez l'appareil "
+                       "%s et avertissez le responsable du réseau." % twin, "%s et %s : %s" % (ip, twin, mac), ts)
         if old and old != mac:
             gate = ip == self.gateway
             self.alert(("arp", ip), "grave" if gate else "moyen",
@@ -191,7 +218,7 @@ class Engine:
         if m.get("cleartext"):
             self.alert(("clair", m["cleartext"], p.dst), "grave", "Connexion en clair avec %s" % m["cleartext"],
                        "Le nom d'usager et le mot de passe passent sans chiffrement. Toute personne "
-                       "sur le trajet peut les lire. Damier ne les affiche pas dans ce résumé.",
+                       "sur le trajet peut les lire. Voisin Malin ne les affiche pas dans ce résumé.",
                        "Passez à une version chiffrée (SSH, FTPS, HTTPS), puis changez le mot de passe.",
                        "%s vers %s" % (p.src, p.dst), p.ts)
         if m.get("smb1"):
@@ -338,6 +365,6 @@ class Engine:
                 "protos": self.protos.most_common(10),
                 "talkers": [{"ip": ip, "bytes": b, "name": self.names.get(ip, "")}
                             for ip, b in self.talkers.most_common(8)],
-                "flows": len(self.flows), "diag": dict(self.diag), "local": sorted(self.local_ips),
+                "diag": dict(self.diag),
                 "dns_ms": sum(self.dns_times) / len(self.dns_times) if self.dns_times else None,
             }

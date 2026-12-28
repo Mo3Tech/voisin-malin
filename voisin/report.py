@@ -18,10 +18,10 @@ def safe_cell(v):
 def devices_csv(devices):
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["Nom", "Adresse IP", "Adresse MAC", "Connu", "Première vue", "Dernière vue", "Ports ouverts"])
+    w.writerow(["Nom", "Adresse IP", "Adresse MAC", "Fabricant", "Connu", "Première vue", "Dernière vue", "Ports ouverts"])
     for d in devices:
         w.writerow([safe_cell(x) for x in (
-            d["label"] or d["name"], d["ip"], d["mac"], "oui" if d["trusted"] else "non", when(d["first"]),
+            d["label"] or d["name"], d["ip"], d["mac"], d["maker"], "oui" if d["trusted"] else "non", when(d["first"]),
             when(d["last"]), " ".join(str(p["port"]) for p in d["ports"] or []))])
     return out.getvalue().encode("utf-8-sig")       # l'en-tête BOM garde les accents dans Excel
 
@@ -32,8 +32,8 @@ def html_report(app):
         alerts, outages = list(app.engine.alerts.values()), list(app.monitor_state["outages"])
     alerts.sort(key=lambda a: a["level"] != "grave")
     grave = sum(a["level"] == "grave" for a in alerts)
-    rows = "".join("<tr><td>%s<td>%s<td>%s<td>%s<td>%s" % (
-        e(d["label"] or d["name"] or "Sans nom"), e(d["ip"]), e(d["mac"]), "Connu" if d["trusted"] else "<b>À vérifier</b>",
+    rows = "".join("<tr><td>%s<td>%s<td>%s<td>%s<td>%s<td>%s" % (
+        e(d["label"] or d["name"] or "Sans nom"), e(d["ip"]), e(d["mac"]), e(d["maker"]), "Connu" if d["trusted"] else "<b>À vérifier</b>",
         e(", ".join("%s (%d)" % (p["service"], p["port"]) for p in d["ports"] or []) or
           ("Aucun trouvé" if d["ports"] is not None else "Non testés"))) for d in devices)
     warn = "".join("<li class=%s><b>%s</b><p>%s<p>À faire : %s<p><small>%s</small>" % (
@@ -49,7 +49,7 @@ ul{list-style:none;padding:0}li.grave,li.moyen{padding:10px 14px;border:1px soli
 li.grave{background:#c4102a;border-color:#c4102a;color:#fff}</style>
 <h1>Rapport réseau</h1><p>%s, réseau %s<p>%d appareils, %d alertes dont %d graves.
 <h2>Alertes</h2><ul>%s</ul><h2>Pannes notées</h2><ul>%s</ul>
-<h2>Appareils</h2><table><tr><th>Nom<th>IP<th>MAC<th>État<th>Ports ouverts%s</table>
+<h2>Appareils</h2><table><tr><th>Nom<th>IP<th>MAC<th>Fabricant<th>État<th>Ports ouverts%s</table>
 <p><small>Ce rapport ne garantit pas l'absence d'autres problèmes. Il contient des noms d'appareils et des
 adresses : partagez-le seulement avec les personnes autorisées.</small></html>""" % (
         e(when(time.time())), e(app.net.get("subnet", "")), len(devices), len(alerts), grave,

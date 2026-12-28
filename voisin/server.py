@@ -7,6 +7,8 @@ import hmac
 import json
 import pkgutil
 import secrets
+import socket
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -25,12 +27,24 @@ MAX_UPLOAD = 300 << 20
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = sys.platform != "win32"      # Windows laisserait un autre programme prendre le même port
+    allow_reuse_port = False
 
     def __init__(self, app, port):
         super().__init__(("127.0.0.1", port), Handler)
         self.app, self.token = app, secrets.token_urlsafe(24)
+        self.requests, self.window_closed = 0, False
         self.hosts = {"127.0.0.1:%d" % self.server_port, "localhost:%d" % self.server_port}
         self.url = "http://127.0.0.1:%d/#%s" % (self.server_port, self.token)
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):      # page fermée pendant une réponse
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -65,10 +79,12 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if method == "GET" and url.path in STATIC:
             name, kind = STATIC[url.path]
-            return self.reply(200, pkgutil.get_data("damier", "web/" + name), kind)
+            return self.reply(200, pkgutil.get_data("voisin", "web/" + name), kind)
         sent = self.headers.get("X-Jeton", "").encode("utf-8", "replace")
         if not hmac.compare_digest(sent, self.server.token.encode()):
             return self.fail(401, "Jeton absent ou périmé. Rouvrez l'adresse affichée dans le terminal.")
+        self.server.requests += 1
+        self.server.window_closed = url.path == "/api/bye"
         action = getattr(self, "%s_%s" % (method.lower(), url.path.rpartition("/")[2]), None)
         if not url.path.startswith("/api/") or action is None:
             return self.fail(404, "Adresse inconnue.")
@@ -138,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_pcap(self, app):
         test = compile_filter(self.q.get("filtre", ""))
         packets = app.engine.list_packets(0, test, 1 << 30)
-        self.reply(200, write_pcap(packets), "application/vnd.tcpdump.pcap", "damier.pcap")
+        self.reply(200, write_pcap(packets), "application/vnd.tcpdump.pcap", "voisin-malin.pcap")
 
     def get_files(self, app):
         self.reply(200, [{k: v for k, v in f.items() if k != "body"} for f in files.http_files(app.engine)])
@@ -199,6 +215,14 @@ class Handler(BaseHTTPRequestHandler):
             app.end_capture()
         self.reply(200, {})
 
+    def post_inbound(self, app):
+        self.need_consent(app)
+        app.allow_inbound()
+        self.reply(200, {})
+
+    def post_bye(self, app):
+        self.reply(200, {})
+
     def post_clear(self, app):
         app.engine.clear()
         self.reply(200, {})
@@ -209,6 +233,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_monitor(self, app):
         if self.json().get("on"):
+            self.need_consent(app)
             app.start_monitor()
         else:
             app.stop_monitor.set()

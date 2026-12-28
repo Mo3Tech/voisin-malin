@@ -1,8 +1,11 @@
 """Découverte des appareils et des ports ouverts. Lecture seule, réseau local seulement."""
 import concurrent.futures as cf
 import ctypes
+import functools
 import ipaddress
 import json
+import lzma
+import pkgutil
 import random
 import re
 import socket
@@ -76,6 +79,21 @@ def local_ip():
             return "127.0.0.1"
 
 
+def offline(ip):
+    """Aucune adresse utilisable : le PC n'est relié à aucun réseau."""
+    return ip.startswith(("127.", "169.254.", "0."))
+
+
+def has_address(ip):
+    """Vrai si ce PC possède encore cette adresse."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.bind((ip, 0))
+            return True
+        except OSError:
+            return False
+
+
 def interfaces():
     """Cartes utilisables : [(nom, adresse IPv4)]."""
     if WINDOWS:
@@ -99,8 +117,8 @@ def network_info(prefer=""):
     """Carte, adresse, masque, passerelle et DNS de la carte choisie, sinon de la principale."""
     chosen = next((ip for name, ip in interfaces() if name == prefer), None) if prefer else None
     ip = chosen or local_ip()
-    info = {"iface": prefer if chosen else "", "ip": ip, "prefix": 24, "gateway": "", "dns": [], "guid": "",
-            "guessed": True}
+    info = {"iface": prefer if chosen else "", "ip": ip, "prefix": 24, "gateway": "", "dns": [], "guid": "", "mac": "",
+            "ips6": []}
     try:
         (_windows_info if WINDOWS else _linux_info if sys.platform.startswith("linux") else _mac_info)(info)
     except (OSError, ValueError, KeyError, IndexError):
@@ -115,13 +133,19 @@ def _windows_info(info):
               "$r=Get-NetRoute -DestinationPrefix '0.0.0.0/0' -InterfaceIndex $a.InterfaceIndex -ea 0|"
               "Sort-Object RouteMetric|Select-Object -First 1;"
               "$d=(Get-DnsClientServerAddress -InterfaceIndex $a.InterfaceIndex -AddressFamily IPv4).ServerAddresses;"
-              "@{guid=[string](Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -ea 0).InterfaceGuid;"
+              "$n=Get-NetAdapter -InterfaceIndex $a.InterfaceIndex -IncludeHidden -ea 0;"
+              "$v=(Get-NetIPAddress -AddressFamily IPv6 -InterfaceIndex $a.InterfaceIndex -ea 0).IPAddress;"
+              "@{ips6=@($v);guid=[string]$n.InterfaceGuid;mac=[string]$n.MacAddress;"
               "iface=$a.InterfaceAlias;prefix=$a.PrefixLength;gateway=[string]$r.NextHop;dns=@($d)}|"
               "ConvertTo-Json -Compress" % info["ip"])
     got = json.loads(run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], 30))
     info.update(iface=got["iface"], prefix=int(got["prefix"]), gateway=got["gateway"] or "",
-                guid=got["guid"] or "",
-                dns=[d for d in got["dns"] if d], guessed=False)
+                guid=got["guid"] or "", mac=(got["mac"] or "").replace("-", ":").lower(),
+                dns=[d for d in got["dns"] if d], ips6=_ipv6(got["ips6"]))
+
+
+def _ipv6(found):
+    return [str(ipaddress.ip_address(x.partition("%")[0])) for x in found if x]
 
 
 def _linux_ask(code, name):
@@ -145,9 +169,12 @@ def _linux_info(info):
     for name in [info["iface"]] if info["iface"] else [n for _, n in socket.if_nameindex() if n != "lo"]:
         ip, mask = _linux_ask(0x8915, name), _linux_ask(0x891B, name)
         if ip and mask:
-            info.update(iface=name, ip=ip, guessed=False, prefix=ipaddress.ip_network("0.0.0.0/" + mask).prefixlen)
+            info.update(iface=name, ip=ip, prefix=ipaddress.ip_network("0.0.0.0/" + mask).prefixlen)
             break
     info["dns"] = _resolv()
+    with open("/proc/net/if_inet6") as f:
+        rows = [line.split() for line in f]
+    info["ips6"] = [str(ipaddress.ip_address(bytes.fromhex(r[0]))) for r in rows if r[5] == info["iface"]]
 
 
 def _resolv():
@@ -164,17 +191,21 @@ def _mac_info(info):
     info["iface"] = info["iface"] or main
     gate = re.search(r"gateway: ([\d.]+)", out) if info["iface"] == main else None
     info["gateway"] = gate[1] if gate else ""
-    m = re.search(r"inet ([\d.]+) netmask 0x([0-9a-f]{8})", run(["ifconfig", info["iface"]]))
+    card = run(["ifconfig", info["iface"]])
+    info["ips6"] = _ipv6(re.findall(r"inet6 (\S+)", card))
+    m = re.search(r"inet ([\d.]+) netmask 0x([0-9a-f]{8})", card)
     if m:
-        info["ip"], info["prefix"], info["guessed"] = m[1], bin(int(m[2], 16)).count("1"), False
+        info["ip"], info["prefix"] = m[1], bin(int(m[2], 16)).count("1")
     info["dns"] = _resolv()
 
 
 def targets(subnet, me):
     """Adresses à tester. Les grands réseaux sont limités aux voisins proches."""
+    if offline(me):
+        raise ValueError("Cet ordinateur n'est relié à aucun réseau. Vérifiez le Wi-Fi ou le câble.")
     net = ipaddress.ip_network(subnet, strict=False)
     if not net.is_private:
-        raise ValueError("Damier analyse seulement les réseaux privés.")
+        raise ValueError("Voisin Malin analyse seulement les réseaux privés.")
     if net.num_addresses > MAX_HOSTS + 2:
         net = ipaddress.ip_network("%s/22" % me, strict=False)
     return [str(h) for h in net.hosts() if str(h) != me], str(net)
@@ -319,9 +350,21 @@ def private_mac(hw):
     return bool(hw) and bool(int(hw[:2], 16) & 2)
 
 
+@functools.lru_cache(None)
+def _makers():
+    lines = lzma.decompress(pkgutil.get_data("voisin", "fabricants.xz")).decode().split("\n")
+    return {codes[i:i + 6]: name for name, _, codes in (line.partition("\t") for line in lines)
+            for i in range(0, len(codes), 6)}
+
+
+def maker(hw):
+    """Fabricant de la carte réseau, d'après le registre public de l'IEEE. Vide si la MAC est aléatoire."""
+    return "" if not hw or private_mac(hw) else _makers().get(hw.replace(":", "")[:6], "")
+
+
 def scan_ports(ip, timeout=0.8):
     if not ipaddress.ip_address(ip).is_private:
-        raise ValueError("Damier teste seulement les adresses privées.")
+        raise ValueError("Voisin Malin teste seulement les adresses privées.")
 
     def probe(port):
         try:
@@ -339,6 +382,16 @@ def scan_ports(ip, timeout=0.8):
         opened = [r for r in pool.map(probe, PORTS) if r]
     return [dict(zip(("service", "level", "why", "todo"), PORTS[port]), port=port, banner=banner)
             for port, banner in opened]
+
+
+def system_dns_probe(name="example.com"):
+    """Sans serveur connu pour cette carte : la recherche habituelle du système."""
+    start = time.perf_counter()
+    try:
+        socket.getaddrinfo(name, 80, socket.AF_INET)
+        return (time.perf_counter() - start) * 1000
+    except OSError:
+        return None
 
 
 def dns_probe(server, name="example.com", timeout=2.0):

@@ -1,4 +1,4 @@
-"""Réseau fictif : essayer Damier sans droits, et fabriquer des trames pour les tests."""
+"""Réseau fictif : essayer Voisin Malin sans droits, et fabriquer des trames pour les tests."""
 import random
 import struct
 import time
@@ -6,8 +6,11 @@ import time
 from .packets import LINK_ETHERNET
 
 NET = {"iface": "démonstration", "ip": "192.168.1.20", "prefix": 24, "gateway": "192.168.1.1",
-       "dns": ["192.168.1.1"], "guessed": False, "subnet": "192.168.1.0/24"}
-MACS = {"192.168.1.%d" % i: "00:1b:63:00:00:%02x" % i for i in range(1, 255)}
+       "dns": ["192.168.1.1"], "subnet": "192.168.1.0/24"}
+MACS = {"192.168.1.%d" % i: "00:00:5e:00:53:%02x" % i for i in range(1, 255)}      # MAC réservées aux exemples
+MAKERS = {1: "Routeurs Exemple", 10: "Stockage Exemple", 20: "Portables Exemple", 31: "Bureautique Exemple",
+          32: "Bureautique Exemple", 45: "Portables Exemple", 62: "Tablettes Exemple", 90: "Impression Exemple",
+          120: "Caméras Exemple", 121: "Caméras Exemple", 150: "Domotique Exemple", 200: "Écrans Exemple"}
 SITES = [("www.example.com", "203.0.113.10"), ("courriel.example.net", "203.0.113.25"),
          ("video.example.org", "198.51.100.7"), ("fichiers.example.com", "198.51.100.42")]
 

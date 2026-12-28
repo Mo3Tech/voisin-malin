@@ -2,23 +2,24 @@
 import ipaddress
 import json
 import os
+import socket
 import sys
 import threading
 import time
 from collections import Counter, deque
 from pathlib import Path
 
-from . import capture, discover, programs
+from . import capture, discover, programs, windows
 from .engine import Engine
 from .packets import LINK_RAW, decode
 
 
 def data_dir():
-    if os.environ.get("DAMIER_DOSSIER"):
-        return Path(os.environ["DAMIER_DOSSIER"])
+    if os.environ.get("VOISIN_DOSSIER"):
+        return Path(os.environ["VOISIN_DOSSIER"])
     if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Damier"
-    return Path.home() / ".damier"
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VoisinMalin"
+    return Path.home() / ".voisin-malin"
 
 
 class App:
@@ -31,11 +32,12 @@ class App:
         self.devices = self.saved["devices"]            # clé : MAC, ou IP à défaut
         self.baseline = bool(self.devices)
         self.net, self.prefer, self.from_file = {}, "", False
-        self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0}
-        self.stop_capture = threading.Event()
+        self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0, "one_way": False, "limit": ""}
+        self.stop_capture, self.inbound_allowed = threading.Event(), False
         self.scan_state = {"on": False, "text": "", "done": 0, "total": 0, "last": None, "error": ""}
         self.monitor_state = {"on": False, "verdict": "", "level": "", "history": deque(maxlen=720), "outages": []}
         self.stop_monitor = threading.Event()
+        self.route_ip, self.reread, self.routers_seen = "", 0, set()
         self.auto_scan = False
         threading.Thread(target=self._auto, daemon=True).start()
 
@@ -78,9 +80,12 @@ class App:
 
     def refresh_network(self):
         if not self.demo:
+            old, self.route_ip = self.net, discover.local_ip()
             self.net = discover.network_info(self.prefer)
-        self.engine.local_ips = {self.net["ip"]}
-        self.engine.quiet_sources = {self.net["ip"]}
+            if any(old.get(k) != self.net[k] for k in ("iface", "subnet", "gateway")):
+                self.engine.forget_neighbors()         # autre réseau : la même IP y désigne un autre appareil
+        self.engine.local_ips = {self.net["ip"], *self.net.get("ips6", ())}
+        self.engine.quiet_sources = set(self.engine.local_ips)
         self.engine.gateway = self.net["gateway"]
         return self.net
 
@@ -115,6 +120,12 @@ class App:
             return False
         return ipaddress.ip_address(ip) in ipaddress.ip_network(self.net["subnet"])
 
+    def _maker(self, d):
+        if self.demo:                     # noms inventés : la démo ne vise aucune marque
+            from . import demo
+            return demo.MAKERS.get(int(d["ip"].rpartition(".")[2]), "")
+        return discover.maker(d["mac"])
+
     def list_devices(self):
         with self.lock:
             rows = []
@@ -122,6 +133,7 @@ class App:
                 if not self._inside(d.get("ip", "0.0.0.0")):
                     continue
                 rows.append(dict(d, private=discover.private_mac(d["mac"]),
+                                 maker=self._maker(d),
                                  me=d["ip"] == self.net["ip"], gateway=d["ip"] == self.net["gateway"],
                                  online=time.time() - d["last"] < 900,
                                  kind=guess_kind(d, self.net),
@@ -164,11 +176,10 @@ class App:
             if self.demo:
                 time.sleep(1.5)
                 return
-            hosts, st["range"] = discover.targets(self.net["subnet"], self.net["ip"])
+            hosts, _ = discover.targets(self.net["subnet"], self.net["ip"])
             found = discover.sweep(hosts, lambda a, b: st.update(done=a, total=b))
             st["text"] = "Recherche des noms"
             known = discover.names(list(found))
-            import socket
             self.seen(self.net["ip"], own_mac(self.net), socket.gethostname())
             for ip, hw in found.items():
                 if hw:
@@ -185,7 +196,12 @@ class App:
     def check_ports(self, key):
         d = self.devices[key]
         found = (d["ports"] or []) if self.demo else discover.scan_ports(d["ip"])
-        d["ports"], d["ports_at"] = found, time.time()
+        d["ports"] = found
+        if found or discover.ping(d["ip"]) is not None:        # appareil éteint : on ne sait pas, l'alerte reste
+            still = {p["port"] for p in found}
+            with self.lock:
+                for k in [k for k in self.engine.alerts if k[:2] == ("port", key) and k[2] not in still]:
+                    del self.engine.alerts[k]
         for p in found:
             if p["level"] == "grave":
                 self.engine.alert(("port", key, p["port"]), "grave",
@@ -209,8 +225,10 @@ class App:
                 self.engine.clear()
                 self.from_file = False
             self.stop_capture = stop = threading.Event()
-            self.capture_state.update(on=True, error="", lost=0, since=time.time(),
-                                      source=self.net["iface"] or self.net["ip"])
+            self.capture_state.update(on=True, error="", lost=0, one_way=False, since=time.time(),
+                                      source=self.net["iface"] or self.net["ip"],
+                                      limit=capture.limit(link))
+            balance = capture.Balance(self.net["ip"])
 
         def loop():
             check = 0
@@ -221,6 +239,8 @@ class App:
                         self.capture_state["lost"], check = read.lost(), time.time() + 1
                     if got:
                         self.engine.add(got[0], got[1], link)
+                        if link == LINK_RAW:
+                            self.capture_state["one_way"] = balance.one_way(got[1])
             except OSError as e:
                 self.capture_state["error"] = "La capture s'est arrêtée : %s" % e
             finally:
@@ -228,24 +248,43 @@ class App:
                     close()
                 except OSError:
                     pass
-                self.capture_state["on"] = False
+                self.end_capture()                      # même après une erreur : l'exception du pare-feu est retirée
+                self.capture_state["on"] = self.capture_state["one_way"] = False
         threading.Thread(target=loop, daemon=True).start()
         if self.demo:
-            self.engine.programs = {("TCP", p): "navigateur" for p in range(49152, 65001)}
+            self.engine.learn_programs({("TCP", p): "navigateur" for p in range(49152, 65001)})
         else:
             threading.Thread(target=self._watch, args=(stop, link), daemon=True).start()
 
     def _watch(self, stop, link):
-        """Toutes les 5 secondes : programmes actifs et, sans Npcap, table ARP du système."""
+        """Programmes, dès qu'une connexion apparaît. Sans Npcap, table ARP du système toutes les 5 secondes."""
+        arp, me, started = time.time(), self.net["ip"], time.time()
         while not stop.is_set():
-            self.engine.programs = programs.owners()
-            if link == LINK_RAW:
+            if time.time() - started > 5 and not discover.has_address(me):
+                self.capture_state["error"] = "La carte réseau a changé d'adresse. Relancez la capture."
+                return self.end_capture()
+            self.engine.need_program.clear()
+            found = programs.owners()
+            if stop.is_set():                           # un fichier a peut-être été ouvert entre-temps
+                return
+            self.engine.learn_programs(found)
+            if link == LINK_RAW and time.time() >= arp:
                 for ip, hw in discover.arp_table().items():
                     self.engine.neighbor(ip, hw)
-            stop.wait(5)
+                arp = time.time() + 5
+            stop.wait(programs.PAUSE)
+            self.engine.need_program.wait(1)
+
+    def allow_inbound(self):
+        if not self.demo and not windows.allow_inbound():
+            raise capture.CaptureError("Windows a refusé l'exception. Le pare-feu est peut-être géré par une organisation.")
+        self.inbound_allowed = True
 
     def end_capture(self):
         self.stop_capture.set()
+        if self.inbound_allowed:              # l'exception ne survit pas à la capture
+            windows.close_inbound()
+            self.inbound_allowed = False
 
     def open_file(self, data, name):
         self.end_capture()
@@ -284,20 +323,38 @@ class App:
     def measure(self):
         if self.demo:
             from . import demo
-            gate, net, dns = demo.health()
-        else:
-            gw = self.net["gateway"]
-            gate = discover.ping(gw) if gw else None
-            if gate is None and gw:      # certains routeurs ignorent le ping
-                gate = discover.tcp_probe(gw, 80, 1) or discover.tcp_probe(gw, 53, 1)
-            net = discover.tcp_probe("1.1.1.1", 443) or discover.tcp_probe("8.8.8.8", 443)
-            servers = self.net["dns"][:2]
-            dns = next((ms for ms in map(discover.dns_probe, servers) if ms is not None), None)
-        self.record(time.time(), gate, net, dns)
+            return self.record(time.time(), *demo.health())
+        here = discover.local_ip()
+        if discover.offline(here):
+            return self.record(time.time(), None, None, None, False)
+        if here != self.route_ip:
+            self.refresh_network()
+        found = self._probe()
+        if judge(*found)[1] == "panne" and time.time() > self.reread:        # avant d'accuser quelqu'un : la passerelle ou le DNS ont pu changer
+            before = self.net
+            self.refresh_network()
+            self.reread = time.time() + 30
+            if self.net != before:
+                found = self._probe()
+        self.record(time.time(), *found)
 
-    def record(self, now, gate, net, dns):
+    def _probe(self):
+        """Délais du routeur, d'Internet et du DNS en millisecondes, ou None."""
+        gw = self.net["gateway"]
+        gate = discover.ping(gw) if gw else None
+        if gate is None and gw:          # certains routeurs ignorent le ping
+            gate = discover.tcp_probe(gw, 80, 1) or discover.tcp_probe(gw, 53, 1)
+        if gate is not None:
+            self.routers_seen.add(gw)
+        net = discover.tcp_probe("1.1.1.1", 443) or discover.tcp_probe("8.8.8.8", 443)
+        servers = self.net["dns"][:2]
+        dns = (next((ms for ms in map(discover.dns_probe, servers) if ms is not None), None) if servers
+               else discover.system_dns_probe())
+        return gate, net, dns
+
+    def record(self, now, gate, net, dns, connected=True):
         st = self.monitor_state
-        verdict, level = judge(gate, net, dns)
+        verdict, level = judge(gate, net, dns, connected, self.net["gateway"] in self.routers_seen)
         st["history"].append([now, gate, net, dns])
         old = st["level"]
         st["verdict"], st["level"] = verdict, level
@@ -309,8 +366,14 @@ class App:
             st["outages"][-1]["end"] = now
 
 
-def judge(gate, net, dns):
+def judge(gate, net, dns, connected=True, router_known=True):
     """D'où vient le problème ? L'ordre compte : du plus proche au plus loin."""
+    if not connected:
+        return ("Cet ordinateur n'a pas d'adresse réseau. Le problème vient du PC : Wi-Fi coupé, câble débranché "
+                "ou carte désactivée.", "panne")
+    if net is None and gate is None and not router_known:
+        return ("Ni le routeur ni Internet ne répondent. Ce routeur n'a jamais répondu à nos tests : la panne peut venir "
+                "de lui ou du fournisseur. Redémarrez d'abord le routeur.", "panne")
     if net is None and gate is None:
         return "Le routeur ne répond pas. Le problème est chez vous : Wi-Fi, câble ou routeur.", "panne"
     if net is None:
@@ -365,6 +428,8 @@ def main_host(packets):
 
 
 def own_mac(net):
+    if net.get("mac"):
+        return net["mac"]
     if sys.platform.startswith("linux"):
         try:
             return Path("/sys/class/net/%s/address" % net["iface"]).read_text().strip()

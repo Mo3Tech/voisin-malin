@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Damier</title>
+<title>Voisin Malin</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'%3E%3Cpath fill='%230a2fb8' d='M0 0h1v1H0zM1 1h1v1H1z'/%3E%3Cpath fill='%23c4102a' d='M1 0h1v1H1zM0 1h1v1H0z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -12,7 +12,7 @@
 <div class="field" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
 <header class="glass bar">
-  <h1><svg viewBox="0 0 2 2" width="22" height="22" aria-hidden="true"><path class="b" d="M0 0h1v1H0zM1 1h1v1H1z"/><path class="r" d="M1 0h1v1H1zM0 1h1v1H0z"/></svg>Damier</h1>
+  <h1><svg viewBox="0 0 2 2" width="22" height="22" aria-hidden="true"><path class="b" d="M0 0h1v1H0zM1 1h1v1H1z"/><path class="r" d="M1 0h1v1H1zM0 1h1v1H0z"/></svg>Voisin Malin</h1>
   <nav aria-label="Sections" id="tabs">
     <button data-view="reseau">Réseau</button>
     <button data-view="trafic">Trafic</button>
@@ -30,15 +30,15 @@
     <div class="glass board">
       <div class="head"><h2 id="subnet">Réseau</h2><button id="scan" class="main">Analyser le réseau</button></div>
       <p id="scan-note" class="note"></p>
-      <label class="check"><input type="checkbox" id="auto"> Refaire l'analyse toutes les 10 minutes et signaler les nouveaux</label>
+      <label class="check"><input type="checkbox" id="auto"> Refaire toutes les 10 minutes</label>
       <div id="grid" class="grid" role="group" aria-label="Adresses du réseau"></div>
       <ul class="key"><li><i class="known"></i>Connu</li><li><i class="watch"></i>À vérifier</li><li><i class="away"></i>Absent</li><li><i></i>Libre</li></ul>
     </div>
     <div class="side">
       <div class="glass" id="device" hidden></div>
-      <div class="glass grow">
+      <div class="glass">
         <div class="head"><h2 id="device-title">Appareils</h2><span><button data-save="csv">Exporter en CSV</button> <button data-save="report">Créer le rapport</button></span></div>
-        <div class="scroll"><table id="devices"><thead><tr><th>Nom<th>Adresse IP<th>Type probable<th>Adresse MAC<th>Ports<th>État</thead><tbody></tbody></table></div>
+        <div class="scroll"><table id="devices"><thead><tr><th>Nom<th>Adresse IP<th>État<th>Type probable<th>Fabricant<th>Ports<th>Adresse MAC</thead><tbody></tbody></table></div>
       </div>
     </div>
   </section>
@@ -46,19 +46,23 @@
   <section id="trafic" class="view" hidden>
     <div class="glass tools">
       <button id="capture" class="main">Démarrer la capture</button>
-      <label class="pick">Carte <select id="iface"><option value="">Principale</option></select></label>
+      <label>Carte <select id="iface"><option value="">Principale</option></select></label>
       <label class="file">Ouvrir un fichier<input type="file" id="file" accept=".pcap,.pcapng,.cap"></label>
       <button data-save="pcap">Enregistrer en pcap</button>
       <button id="clear">Vider</button>
       <span id="source" class="note"></span>
     </div>
+    <div class="glass tools" id="one-way" role="status" hidden>
+      <span><span class="tag watch">Incomplet</span> Le pare-feu Windows cache les paquets reçus. Seuls les paquets envoyés sont visibles.</span>
+      <button id="inbound">Autoriser jusqu'à l'arrêt de la capture</button>
+    </div>
     <div class="row">
-      <div class="glass wide"><div class="head"><h2>Débit</h2><p class="note" id="rate"></p></div><svg id="chart" preserveAspectRatio="none" role="img" aria-label="Débit des deux dernières minutes"></svg></div>
+      <div class="glass"><div class="head"><h2>Débit</h2><p class="note" id="rate"></p></div><svg id="chart" preserveAspectRatio="none" role="img" aria-label="Débit des deux dernières minutes"></svg></div>
       <div class="glass"><h2>Protocoles</h2><ul id="protos" class="meter"></ul></div>
       <div class="glass"><h2>Plus gros échanges</h2><ul id="talkers" class="meter"></ul></div>
       <div class="glass"><h2>Diagnostic</h2><ul id="diag" class="facts"></ul></div>
     </div>
-    <div class="glass grow">
+    <div class="glass">
       <form id="filter-form" class="tools">
         <label class="search">Filtre <input id="filter" spellcheck="false" autocomplete="off" placeholder="dns ou (port == 443 et ip == 192.168.1.20)"></label>
         <button>Appliquer</button><button type="button" id="follow" aria-pressed="true">Suivre le direct</button>
@@ -71,16 +75,16 @@
   </section>
 
   <section id="conversations" class="view" hidden>
-    <div class="glass grow"><div class="head"><h2>Conversations</h2><input id="flow-search" type="search" placeholder="Chercher un site, une adresse, un programme" aria-label="Chercher"></div>
+    <div class="glass"><div class="head"><h2>Conversations</h2><input id="flow-search" type="search" placeholder="Chercher un site, une adresse, un programme" aria-label="Chercher"></div>
       <div class="scroll full"><table id="flows"><thead><tr><th>De<th>Vers<th>Site<th>Programme<th>Protocole<th>Envoyé<th>Reçu<th>Délai<th>Pertes</thead><tbody></tbody></table>
       <p class="empty" id="flows-empty">Aucune conversation. Démarrez la capture dans Trafic.</p></div></div>
-    <div class="glass"><div class="head"><h2>Fichiers non chiffrés</h2><button id="files">Chercher</button></div><ul id="file-list" class="facts"><li>Damier peut reconstruire les fichiers passés en HTTP simple.</li></ul></div>
+    <div class="glass"><div class="head"><h2>Fichiers non chiffrés</h2><button id="files">Chercher</button></div><ul id="file-list" class="facts"><li>Voisin Malin peut reconstruire les fichiers passés en HTTP simple.</li></ul></div>
   </section>
 
   <section id="alertes" class="view" hidden><ul id="alerts" class="alerts"></ul></section>
 
   <section id="sante" class="view" hidden>
-    <div class="glass verdict" id="verdict"><div><h2 id="verdict-text">La surveillance est arrêtée.</h2><p class="note">Damier contacte votre routeur, 1.1.1.1 ou 8.8.8.8, et votre serveur DNS toutes les 5 secondes.</p></div><button id="monitor" class="main">Démarrer la surveillance</button></div>
+    <div class="glass verdict" id="verdict"><div><h2 id="verdict-text">La surveillance est arrêtée.</h2><p class="note">Si vous la démarrez, Voisin Malin contacte toutes les 5 secondes votre routeur, votre serveur DNS et Internet (1.1.1.1 ou 8.8.8.8). Aucune donnée de votre réseau n'est envoyée.</p></div><button id="monitor" class="main">Démarrer la surveillance</button></div>
     <div class="row three" id="probes"></div>
     <div class="glass"><h2>Pannes notées</h2><ul id="outages" class="facts"></ul></div>
   </section>
@@ -88,8 +92,8 @@
 
 <dialog id="consent" class="glass">
   <h2>Avant de commencer</h2>
-  <p>Damier interroge les appareils du réseau et peut lire le trafic qui passe par cet ordinateur. Utilisez-le seulement sur un réseau qui vous appartient, ou avec l'accord écrit de son propriétaire.</p>
-  <p>Tout reste sur cet ordinateur. Rien n'est envoyé ailleurs.</p>
+  <p>Voisin Malin interroge les appareils du réseau et peut lire le trafic qui passe par cet ordinateur. Utilisez-le seulement sur un réseau qui vous appartient, ou avec l'accord écrit de son propriétaire.</p>
+  <p>Les données restent sur cet ordinateur. Pour trouver le nom des appareils, Voisin Malin demande leurs adresses locales à votre serveur DNS habituel.</p>
   <button class="main" id="agree">J'ai le droit d'analyser ce réseau</button>
 </dialog>
 <dialog id="stream" class="glass"><div class="head"><h2>Contenu de la conversation</h2><button id="stream-close">Fermer</button></div><p class="note">Peut contenir des renseignements personnels ou des mots de passe.</p><div id="stream-body"></div></dialog>
