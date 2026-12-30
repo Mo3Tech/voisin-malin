@@ -95,4 +95,4 @@ jobs:
           print(notes.replace("@@EMPREINTE@@", empreinte))
           FIN
           gh release create "v$VERSION" voisin-malin.exe voisin-malin.zip SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Voisin Malin $VERSION" --notes-file notes.md --prerelease
+            --target "$GITHUB_SHA" --title "Voisin Malin $VERSION" --notes-file notes.md --latest

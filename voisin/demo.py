@@ -5,14 +5,14 @@ import time
 
 from .packets import LINK_ETHERNET
 
-NET = {"iface": "démonstration", "ip": "192.168.1.20", "prefix": 24, "gateway": "192.168.1.1",
+NET = {"iface": "demo", "ip": "192.168.1.20", "prefix": 24, "gateway": "192.168.1.1",
        "dns": ["192.168.1.1"], "subnet": "192.168.1.0/24"}
 MACS = {"192.168.1.%d" % i: "00:00:5e:00:53:%02x" % i for i in range(1, 255)}      # MAC réservées aux exemples
-MAKERS = {1: "Routeurs Exemple", 10: "Stockage Exemple", 20: "Portables Exemple", 31: "Bureautique Exemple",
-          32: "Bureautique Exemple", 45: "Portables Exemple", 62: "Tablettes Exemple", 90: "Impression Exemple",
-          120: "Caméras Exemple", 121: "Caméras Exemple", 150: "Domotique Exemple", 200: "Écrans Exemple"}
-SITES = [("www.example.com", "203.0.113.10"), ("courriel.example.net", "203.0.113.25"),
-         ("video.example.org", "198.51.100.7"), ("fichiers.example.com", "198.51.100.42")]
+MAKERS = {1: "Example Routers", 10: "Example Storage", 20: "Example Laptops", 31: "Example Office",
+          32: "Example Office", 45: "Example Laptops", 62: "Example Tablets", 90: "Example Printing",
+          120: "Example Cameras", 121: "Example Cameras", 150: "Example Home", 200: "Example Displays"}
+SITES = [("www.example.com", "203.0.113.10"), ("mail.example.net", "203.0.113.25"),
+         ("video.example.org", "198.51.100.7"), ("files.example.com", "198.51.100.42")]
 
 
 def m(s):
@@ -76,7 +76,7 @@ def server_hello(version=0x0304):
     return b"\x16\x03\x03" + struct.pack("!H", len(body) + 4) + b"\x02" + len(body).to_bytes(3, "big") + body
 
 
-def dhcp(kind, server, client_mac, offered, name="poste"):
+def dhcp(kind, server, client_mac, offered, name="workstation"):
     opts = bytes([53, 1, kind, 54, 4]) + a(server) + bytes([12, len(name)]) + name.encode() + b"\xff"
     return struct.pack("!4B", 2, 1, 6, 0) + bytes(12) + a(offered) + bytes(8) + m(client_mac) + bytes(202) + \
         b"\x63\x82\x53\x63" + opts
@@ -127,7 +127,7 @@ def traffic(rng):
         if turn % 5 == 0:
             yield arp(1, MACS["192.168.1.31"], "192.168.1.31", "192.168.1.10")
         if turn % 7 == 0:
-            yield udp("192.168.1.45", 5353, "224.0.0.251", 5353, dns("imprimante.local"))
+            yield udp("192.168.1.45", 5353, "224.0.0.251", 5353, dns("printer.local"))
 
 
 def live(net):
@@ -161,11 +161,11 @@ def fill(app):
 
     def ports(*nums):
         return [dict(zip(("service", "level", "why", "todo"), PORTS[n]), port=n, banner="") for n in nums]
-    rows = [(1, "routeur", (53, 80, 443)), (10, "serveur-fichiers", (22, 139, 445)), (20, "mon-poste", ()),
-            (31, "poste-accueil", (135, 445)), (32, "poste-comptes", (135, 445, 3389)), (45, "portable-salle", ()),
-            (60, "telephone-1", ()), (61, "telephone-2", ()), (62, "tablette", ()), (90, "imprimante", (80, 631, 9100)),
-            (120, "camera-entree", (23, 80, 554)), (121, "camera-cour", (80, 554)), (150, "thermostat", (80,)),
-            (200, "borne-wifi", (22, 443))]
+    rows = [(1, "router", (53, 80, 443)), (10, "file-server", (22, 139, 445)), (20, "my-pc", ()),
+            (31, "front-desk", (135, 445)), (32, "accounting", (135, 445, 3389)), (45, "meeting-laptop", ()),
+            (60, "phone-1", ()), (61, "phone-2", ()), (62, "tablet", ()), (90, "printer", (80, 631, 9100)),
+            (120, "entrance-camera", (23, 80, 554)), (121, "yard-camera", (80, 554)), (150, "thermostat", (80,)),
+            (200, "wifi-access-point", (22, 443))]
     for host, name, opened in rows:
         ip = "192.168.1.%d" % host
         if host in (60, 61):

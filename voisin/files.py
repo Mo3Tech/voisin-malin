@@ -27,7 +27,7 @@ def http_files(engine):
 
 def safe_name(path, i):
     name = re.sub(r"[^\w.\-]", "_", path.split("?")[0].rpartition("/")[2], flags=re.A).strip(".")[-80:]
-    return name or "fichier-%d" % (i + 1)
+    return name or "file-%d" % (i + 1)
 
 
 def _answers(data):

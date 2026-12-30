@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,13 +14,13 @@
 <header class="glass bar">
   <h1><svg viewBox="0 0 2 2" width="24" height="24" aria-hidden="true"><path class="b" d="M0 0h1v1H0zM1 1h1v1H1z"/><path class="r" d="M1 0h1v1H1zM0 1h1v1H0z"/></svg>Voisin Malin</h1>
   <nav aria-label="Sections" id="tabs">
-    <button data-view="reseau"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z"/></svg><span>Réseau</span></button>
-    <button data-view="trafic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 18V9h3v9zM7 18V3h3v15zM12 18v-6h3v6zM17 18V6h1.5v12z"/></svg><span>Trafic</span> <em id="live-capture" hidden>En cours</em></button>
+    <button data-view="reseau"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z"/></svg><span>Network</span></button>
+    <button data-view="trafic"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 18V9h3v9zM7 18V3h3v15zM12 18v-6h3v6zM17 18V6h1.5v12z"/></svg><span>Traffic</span> <em id="live-capture" hidden>On</em></button>
     <button data-view="conversations"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 3h11v7H6l-4 3zM15 7h3v10l-4-3H7v-2h8z"/></svg><span>Conversations</span></button>
-    <button data-view="alertes"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l9 16H1zM9 8v5h2V8zM9 14.5v2h2v-2z"/></svg><span>Alertes</span> <b id="alert-count" hidden></b></button>
-    <button data-view="sante"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 9h4l2-5 4 12 3-7h5v2h-3.700l-2.300 6-4-12-1 3H1z"/></svg><span>Santé</span> <em id="live-monitor" hidden>En cours</em></button>
+    <button data-view="alertes"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l9 16H1zM9 8v5h2V8zM9 14.5v2h2v-2z"/></svg><span>Alerts</span> <b id="alert-count" hidden></b></button>
+    <button data-view="sante"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 9h4l2-5 4 12 3-7h5v2h-3.700l-2.300 6-4-12-1 3H1z"/></svg><span>Health</span> <em id="live-monitor" hidden>On</em></button>
   </nav>
-  <label class="clarity"><span>Transparence <output id="clarity-out"></output></span><input type="range" id="clarity" min="40" max="60" step="1"></label>
+  <label class="clarity"><span>Transparency <output id="clarity-out"></output></span><input type="range" id="clarity" min="40" max="60" step="1"></label>
 </header>
 
 <div class="page">
@@ -29,20 +29,20 @@
 <main>
   <section id="reseau" class="view">
     <div class="top">
-      <div><h2 id="subnet">Réseau</h2><p id="scan-note" class="note"></p></div>
-      <div class="tools"><label class="check"><input type="checkbox" id="auto"> Refaire toutes les 10 minutes</label><button id="scan" class="main">Analyser le réseau</button></div>
+      <div><h2 id="subnet">Network</h2><p id="scan-note" class="note"></p></div>
+      <div class="tools"><label class="check"><input type="checkbox" id="auto"> Repeat every 10 minutes</label><button id="scan" class="main">Scan the network</button></div>
     </div>
     <div class="glass board">
-      <h3>Une fenêtre par adresse</h3>
-      <div id="grid" class="grid" role="group" aria-label="Adresses du réseau"></div>
-      <ul class="key"><li><i class="known"></i>Connu</li><li><i class="watch"></i>À vérifier</li><li><i class="away"></i>Absent</li><li><i></i>Libre</li></ul>
+      <h3>One window per address</h3>
+      <div id="grid" class="grid" role="group" aria-label="Network addresses"></div>
+      <ul class="key"><li><i class="known"></i>Known</li><li><i class="watch"></i>To check</li><li><i class="away"></i>Away</li><li><i></i>Free</li></ul>
     </div>
     <div class="side">
       <div class="glass" id="device" hidden></div>
       <div class="glass">
-        <div class="head"><h3 id="device-title">Appareils</h3><div class="pick" id="pick" role="group" aria-label="Appareils affichés"><button data-pick="" aria-pressed="true">Tous</button><button data-pick="watch" aria-pressed="false">À vérifier</button><button data-pick="away" aria-pressed="false">Absents</button></div>
-          <div class="tools end"><button data-save="csv">Exporter en CSV</button><button data-save="report">Créer le rapport</button></div></div>
-        <div class="scroll"><table id="devices"><thead><tr><th>Nom<th>Adresse IP<th>État<th>Type probable<th>Fabricant<th>Ports<th>Adresse MAC</thead><tbody></tbody></table>
+        <div class="head"><h3 id="device-title">Devices</h3><div class="pick" id="pick" role="group" aria-label="Devices shown"><button data-pick="" aria-pressed="true">All</button><button data-pick="watch" aria-pressed="false">To check</button><button data-pick="away" aria-pressed="false">Away</button></div>
+          <div class="tools end"><button data-save="csv">Export to CSV</button><button data-save="report">Create report</button></div></div>
+        <div class="scroll"><table id="devices"><thead><tr><th>Name<th>IP address<th>Status<th>Likely type<th>Manufacturer<th>Ports<th>MAC address</thead><tbody></tbody></table>
         <p class="empty" id="devices-empty" hidden></p></div>
       </div>
     </div>
@@ -50,65 +50,65 @@
 
   <section id="trafic" class="view" hidden>
     <div class="top">
-      <div><h2>Trafic</h2><p id="source" class="note"></p></div>
+      <div><h2>Traffic</h2><p id="source" class="note"></p></div>
       <div class="tools">
-      <label>Carte <select id="iface"><option value="">Principale</option></select></label>
-      <label class="file">Ouvrir un fichier<input type="file" id="file" accept=".pcap,.pcapng,.cap"></label>
-      <button data-save="pcap">Enregistrer en pcap</button>
-      <button id="clear">Vider</button>
-      <button id="capture" class="main">Démarrer la capture</button>
+      <label>Adapter <select id="iface"><option value="">Main</option></select></label>
+      <label class="file">Open a file<input type="file" id="file" accept=".pcap,.pcapng,.cap"></label>
+      <button data-save="pcap">Save as pcap</button>
+      <button id="clear">Clear</button>
+      <button id="capture" class="main">Start capture</button>
       </div>
     </div>
     <div class="glass tools" id="one-way" role="status" hidden>
-      <span><span class="tag watch">Incomplet</span> Le pare-feu Windows cache les paquets reçus. Seuls les paquets envoyés sont visibles.</span>
-      <button id="inbound">Autoriser jusqu'à l'arrêt de la capture</button>
+      <span><span class="tag watch">Incomplete</span> Windows Firewall is hiding received packets. Only sent packets are visible.</span>
+      <button id="inbound">Allow until the capture stops</button>
     </div>
     <div class="row">
-      <div class="glass rate"><div class="head"><h3>Débit</h3><p class="note" id="rate"></p></div><svg id="chart" preserveAspectRatio="none" role="img" aria-label="Débit des deux dernières minutes"></svg></div>
-      <div class="glass"><h3>Protocoles</h3><ul id="protos" class="meter"></ul></div>
-      <div class="glass"><h3>Plus gros échanges</h3><ul id="talkers" class="meter"></ul></div>
-      <div class="glass"><h3>Diagnostic</h3><ul id="diag" class="facts"></ul></div>
+      <div class="glass rate"><div class="head"><h3>Throughput</h3><p class="note" id="rate"></p></div><svg id="chart" preserveAspectRatio="none" role="img" aria-label="Throughput over the last two minutes"></svg></div>
+      <div class="glass"><h3>Protocols</h3><ul id="protos" class="meter"></ul></div>
+      <div class="glass"><h3>Top talkers</h3><ul id="talkers" class="meter"></ul></div>
+      <div class="glass"><h3>Diagnostics</h3><ul id="diag" class="facts"></ul></div>
     </div>
     <div class="glass">
       <form id="filter-form" class="tools">
-        <label class="search">Filtre <input id="filter" spellcheck="false" autocomplete="off" placeholder="dns ou (port == 443 et ip == 192.168.1.20)"></label>
-        <button>Appliquer</button><button type="button" id="follow" aria-pressed="true">Suivre le direct</button>
+        <label class="search">Filter <input id="filter" spellcheck="false" autocomplete="off" placeholder="dns or (port == 443 and ip == 192.168.1.20)"></label>
+        <button>Apply</button><button type="button" id="follow" aria-pressed="true">Follow live</button>
       </form>
       <p id="filter-error" class="error" role="alert" hidden></p>
-      <div class="scroll tall" id="packet-scroll"><table id="packets"><thead><tr><th>N°<th>Heure<th>Source<th>Destination<th>Protocole<th>Taille<th>Résumé</thead><tbody></tbody></table>
-      <p class="empty" id="packets-empty">Aucun paquet. Démarrez la capture ou ouvrez un fichier.</p></div>
+      <div class="scroll tall" id="packet-scroll"><table id="packets"><thead><tr><th>No.<th>Time<th>Source<th>Destination<th>Protocol<th>Size<th>Summary</thead><tbody></tbody></table>
+      <p class="empty" id="packets-empty">No packets. Start the capture or open a file.</p></div>
     </div>
     <div class="glass split" id="detail" hidden></div>
   </section>
 
   <section id="conversations" class="view" hidden>
-    <div class="top"><div><h2>Conversations</h2><p class="note">Qui parle à qui, et avec quel programme. Une ligne ouvre ses paquets.</p></div><input id="flow-search" type="search" placeholder="Chercher un site, une adresse, un programme" aria-label="Chercher"></div>
+    <div class="top"><div><h2>Conversations</h2><p class="note">Who talks to whom, and with which program. Select a row to open its packets.</p></div><input id="flow-search" type="search" placeholder="Search for a site, an address, a program" aria-label="Search"></div>
     <div class="glass">
-      <div class="scroll full"><table id="flows"><thead><tr><th>De<th>Vers<th>Site<th>Programme<th>Protocole<th>Envoyé<th>Reçu<th>Délai<th>Pertes</thead><tbody></tbody></table>
-      <p class="empty" id="flows-empty">Aucune conversation. Démarrez la capture dans Trafic.</p></div></div>
-    <div class="glass"><div class="head"><h3>Fichiers non chiffrés</h3><button id="files">Chercher</button></div><ul id="file-list" class="facts"><li>Voisin Malin peut reconstruire les fichiers passés en HTTP simple.</li></ul></div>
+      <div class="scroll full"><table id="flows"><thead><tr><th>From<th>To<th>Site<th>Program<th>Protocol<th>Sent<th>Received<th>Delay<th>Losses</thead><tbody></tbody></table>
+      <p class="empty" id="flows-empty">No conversations. Start the capture in Traffic.</p></div></div>
+    <div class="glass"><div class="head"><h3>Unencrypted files</h3><button id="files">Search</button></div><ul id="file-list" class="facts"><li>Voisin Malin can rebuild files sent over plain HTTP.</li></ul></div>
   </section>
 
   <section id="alertes" class="view" hidden>
-    <div class="top"><div><h2>Alertes</h2><p class="note" id="alert-note"></p></div></div>
+    <div class="top"><div><h2>Alerts</h2><p class="note" id="alert-note"></p></div></div>
     <ul id="alerts" class="alerts"></ul></section>
 
   <section id="sante" class="view" hidden>
-    <div class="top"><div><h2>Santé</h2><p class="note">La surveillance contacte toutes les 5 secondes votre routeur, votre serveur DNS et Internet (1.1.1.1 ou 8.8.8.8). Aucune donnée de votre réseau n'est envoyée.</p></div><button id="monitor" class="main">Démarrer la surveillance</button></div>
-    <div class="glass verdict" id="verdict"><h3 id="verdict-text">La surveillance est arrêtée.</h3><ol class="chain" id="chain"></ol></div>
+    <div class="top"><div><h2>Health</h2><p class="note">Every 5 seconds, monitoring contacts your router, your DNS server and the Internet (1.1.1.1 or 8.8.8.8). No data from your network is sent.</p></div><button id="monitor" class="main">Start monitoring</button></div>
+    <div class="glass verdict" id="verdict"><h3 id="verdict-text">Monitoring is off.</h3><ol class="chain" id="chain"></ol></div>
     <div class="row three" id="probes"></div>
-    <div class="glass"><h3>Pannes notées</h3><ul id="outages" class="facts"></ul></div>
+    <div class="glass"><h3>Recorded outages</h3><ul id="outages" class="facts"></ul></div>
   </section>
 </main>
 </div>
 
 <dialog id="consent" class="glass">
-  <h2>Avant de commencer</h2>
-  <p>Voisin Malin interroge les appareils du réseau et peut lire le trafic qui passe par cet ordinateur. Utilisez-le seulement sur un réseau qui vous appartient, ou avec l'accord écrit de son propriétaire.</p>
-  <p>Les données restent sur cet ordinateur. Pour trouver le nom des appareils, Voisin Malin demande leurs adresses locales à votre serveur DNS habituel.</p>
-  <button class="main" id="agree">J'ai le droit d'analyser ce réseau</button>
+  <h2>Before you start</h2>
+  <p>Voisin Malin contacts the devices on the network and can read the traffic that goes through this computer. Only use it on a network that you own, or with its owner's written permission.</p>
+  <p>Your data stays on this computer. To find device names, Voisin Malin looks up their local addresses with your usual DNS server.</p>
+  <button class="main" id="agree">I have the right to analyse this network</button>
 </dialog>
-<dialog id="stream" class="glass"><div class="head"><h2>Contenu de la conversation</h2><button id="stream-close">Fermer</button></div><p class="note">Peut contenir des renseignements personnels ou des mots de passe.</p><div id="stream-body"></div></dialog>
+<dialog id="stream" class="glass"><div class="head"><h2>Conversation content</h2><button id="stream-close">Close</button></div><p class="note">May contain personal information or passwords.</p><div id="stream-body"></div></dialog>
 <script src="/app.js"></script>
 </body>
 </html>

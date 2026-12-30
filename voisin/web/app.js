@@ -32,8 +32,8 @@ async function call(path, body, raw) {
       method: body === undefined ? "GET" : "POST", headers: { "X-Jeton": token },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
-  } catch { throw new Error("Voisin Malin est arrêté. Fermez cette page, puis rouvrez-le."); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Erreur " + r.status);
+  } catch { throw new Error("Voisin Malin has stopped. Close this page, then open it again."); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Error " + r.status);
   return r;
 }
 const get = async path => (await call(path)).json();
@@ -49,14 +49,14 @@ async function act(fn, button) {
 }
 
 const size = n => {
-  if (n < 1000) return n + " o";
-  for (const u of ["ko", "Mo", "Go", "To"]) { n /= 1000; if (n < 999.5) return n.toLocaleString("fr-CA", { maximumFractionDigits: n < 10 ? 1 : 0 }) + " " + u; }
-  return Math.round(n) + " To";
+  if (n < 1000) return n + " B";
+  for (const u of ["kB", "MB", "GB", "TB"]) { n /= 1000; if (n < 999.5) return n.toLocaleString("en-CA", { maximumFractionDigits: n < 10 ? 1 : 0 }) + " " + u; }
+  return Math.round(n) + " TB";
 };
-const ms = n => n == null ? "" : (n < 10 ? n.toFixed(1).replace(".", ",") : Math.round(n)) + " ms";
-const date = t => { const d = new Date(t * 1000); return isNaN(d) ? "" : d.toLocaleString("fr-CA", { dateStyle: "short", timeStyle: "short" }); };
-const clock = t => { const d = new Date(t * 1000); return isNaN(d) ? "" : d.toTimeString().slice(0, 8) + "," + String(d.getMilliseconds()).padStart(3, "0"); };
-const title = d => d.label || d.name || "Sans nom";
+const ms = n => n == null ? "" : (n < 10 ? n.toFixed(1) : Math.round(n)) + " ms";
+const date = t => { const d = new Date(t * 1000); return isNaN(d) ? "" : d.toLocaleString("en-CA", { dateStyle: "short", timeStyle: "short", hourCycle: "h23" }); };
+const clock = t => { const d = new Date(t * 1000); return isNaN(d) ? "" : d.toTimeString().slice(0, 8) + "." + String(d.getMilliseconds()).padStart(3, "0"); };
+const title = d => d.label || d.name || "Unnamed";
 
 let view = "reseau", state = null, devices = [], chosen = null, last = 0, filter = "", following = true, picked = null, flows = [], generation = 0;
 
@@ -69,13 +69,13 @@ function show(name) {
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
 
-function setClarity(v) { document.documentElement.style.setProperty("--glass", v + "%"); $("clarity-out").textContent = v + " %"; }
+function setClarity(v) { document.documentElement.style.setProperty("--glass", v + "%"); $("clarity-out").textContent = v + "%"; }
 $("clarity").value = store.get("verre") || 50; setClarity($("clarity").value);
 $("clarity").addEventListener("input", e => { setClarity(e.target.value); store.set("verre", e.target.value, true); });
 
 // ---- Réseau ----
 const status = d => !d.trusted || (d.ports || []).some(p => p.level === "grave") ? "watch" : d.online ? "known" : "away";
-const statusText = d => !d.trusted ? "Nouveau" : status(d) === "watch" ? "Port à risque" : d.online ? "Connu" : "Absent";
+const statusText = d => !d.trusted ? "New" : status(d) === "watch" ? "Risky port" : d.online ? "Known" : "Away";
 const num = ip => ip.split(".").reduce((a, b) => a * 256 + +b, 0);
 const dotted = n => [24, 16, 8, 0].map(b => Math.floor(n / 2 ** b) % 256).join(".");
 let drawn = "", only = "";
@@ -87,21 +87,21 @@ function drawNetwork() {
   const by = new Map(devices.map(d => [d.ip, d])), focus = document.activeElement?.dataset?.ip;
   // Un grand réseau ne tient pas en 256 cases : on montre le bloc de cet ordinateur.
   const bits = Math.max(24, +net.subnet.split("/")[1]), count = 2 ** (32 - bits), base = Math.floor(num(net.ip) / count) * count;
-  $("subnet").textContent = "Réseau " + net.subnet;
+  $("subnet").textContent = "Network " + net.subnet;
   $("grid").replaceChildren(...Array.from({ length: count }, (_, i) => i).flatMap(i => {
     const ip = dotted(base + i), d = by.get(ip);
     const floor = i % 16 ? [] : [h("small", { "aria-hidden": "true" }, (base + i) % 256)];
     return floor.concat(d ? h("button", { class: status(d), "data-ip": ip, "aria-pressed": String(chosen === d.key), title: title(d) + ", " + ip, "aria-label": title(d) + ", " + ip + ", " + statusText(d), onclick: () => choose(d.key) }, (base + i) % 256) : h("span", { title: ip }));
   }));
   if (focus) $("grid").querySelector(`[data-ip="${focus}"]`)?.focus();
-  $("device-title").textContent = devices.length === 1 ? "1 appareil" : devices.length + " appareils";
+  $("device-title").textContent = devices.length === 1 ? "1 device" : devices.length + " devices";
   const tally = kind => devices.filter(d => !kind || status(d) === kind).length, rows = devices.filter(d => !only || status(d) === only);
-  for (const b of $("pick").children) { b.setAttribute("aria-pressed", String(b.dataset.pick === only)); b.textContent = { "": "Tous", watch: "À vérifier", away: "Absents" }[b.dataset.pick] + " " + tally(b.dataset.pick); }
+  for (const b of $("pick").children) { b.setAttribute("aria-pressed", String(b.dataset.pick === only)); b.textContent = { "": "All", watch: "To check", away: "Away" }[b.dataset.pick] + " " + tally(b.dataset.pick); }
   $("devices-empty").hidden = rows.length > 0;
-  $("devices-empty").textContent = devices.length ? "Aucun appareil dans cette liste." : "Aucun appareil pour l'instant. Lancez une analyse du réseau.";
+  $("devices-empty").textContent = devices.length ? "No devices in this list." : "No devices yet. Scan the network.";
   $("devices").tBodies[0].replaceChildren(...rows.map(d => h("tr", { tabindex: 0, "aria-selected": String(chosen === d.key), onclick: () => choose(d.key), onkeydown: e => e.key === "Enter" && choose(d.key) },
     h("td", {}, h("strong", {}, title(d))), h("td", {}, d.ip), h("td", {}, h("span", { class: "state " + status(d) }, statusText(d))), h("td", {}, d.kind), h("td", { class: "maker", title: d.maker }, d.maker),
-    h("td", {}, d.ports ? d.ports.length : "Non testés"), h("td", {}, d.mac || "Inconnue"))));
+    h("td", {}, d.ports ? d.ports.length : "Not tested"), h("td", {}, d.mac || "Unknown"))));
 }
 $("pick").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { only = b.dataset.pick; drawNetwork(); } });
 function choose(key) { chosen = key; drawNetwork(); drawDevice(); }
@@ -109,19 +109,19 @@ function drawDevice() {
   const d = devices.find(x => x.key === chosen), box = $("device");
   box.hidden = !d;
   if (!d) return;
-  const name = h("input", { value: d.label, maxlength: 80, placeholder: d.name || "Donnez-lui un nom" });
+  const name = h("input", { value: d.label, maxlength: 80, placeholder: d.name || "Give it a name" });
   const refresh = async () => { devices = await get("devices"); drawNetwork(); drawDevice(); };
-  const testing = h("button", { type: "button", onclick: e => act(async () => { e.target.textContent = "Test en cours"; await call("ports", { key: d.key }); await refresh(); }, e.target).then(() => { if (e.target.isConnected) e.target.textContent = "Tester les ports"; }) }, "Tester les ports");
+  const testing = h("button", { type: "button", onclick: e => act(async () => { e.target.textContent = "Testing"; await call("ports", { key: d.key }); await refresh(); }, e.target).then(() => { if (e.target.isConnected) e.target.textContent = "Test ports"; }) }, "Test ports");
   box.replaceChildren(
-    h("div", { class: "head" }, h("h3", { class: "big" }, title(d), " ", h("span", { class: "state " + status(d) }, statusText(d))), h("button", { onclick: () => choose(null) }, "Fermer")),
-    h("dl", { class: "card" }, [["Adresse IP", d.ip], ["Adresse MAC", d.mac ? d.mac + (d.private ? " (aléatoire)" : "") : "Inconnue"], ["Fabricant", d.maker || "Inconnu"], ["Première apparition", date(d.first)]].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
+    h("div", { class: "head" }, h("h3", { class: "big" }, title(d), " ", h("span", { class: "state " + status(d) }, statusText(d))), h("button", { onclick: () => choose(null) }, "Close")),
+    h("dl", { class: "card" }, [["IP address", d.ip], ["MAC address", d.mac ? d.mac + (d.private ? " (random)" : "") : "Unknown"], ["Manufacturer", d.maker || "Unknown"], ["First seen", date(d.first)]].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
     h("form", { onsubmit: e => { e.preventDefault(); act(async () => { await call("device", { key: d.key, label: name.value.trim() }); await refresh(); }); } },
-      h("label", {}, "Nom", name), h("button", {}, "Enregistrer le nom"), testing,
-      h("button", { type: "button", onclick: () => act(async () => { await call("device", { key: d.key, trusted: !d.trusted }); await refresh(); }) }, d.trusted ? "Marquer à vérifier" : "Marquer comme connu"),
-      h("button", { type: "button", onclick: () => { useFilter("ip == " + d.ip); show("trafic"); } }, "Voir son trafic")),
+      h("label", {}, "Name", name), h("button", {}, "Save name"), testing,
+      h("button", { type: "button", onclick: () => act(async () => { await call("device", { key: d.key, trusted: !d.trusted }); await refresh(); }) }, d.trusted ? "Mark to check" : "Mark as known"),
+      h("button", { type: "button", onclick: () => { useFilter("ip == " + d.ip); show("trafic"); } }, "View traffic")),
     d.ports && (d.ports.length ? h("ul", { class: "facts ports" }, d.ports.map(p => h("li", {},
-      h("strong", {}, p.service + ", port " + p.port), " ", p.level !== "info" && h("span", { class: "tag " + (p.level === "grave" ? "watch" : "") }, p.level === "grave" ? "Grave" : "À revoir"),
-      h("p", {}, p.why + " " + p.todo), p.banner && h("p", { class: "note" }, "Réponse : " + p.banner)))) : h("p", {}, "Aucun des ports testés n'est ouvert.")) || "");
+      h("strong", {}, p.service + ", port " + p.port), " ", p.level !== "info" && h("span", { class: "tag " + (p.level === "grave" ? "watch" : "") }, p.level === "grave" ? "Serious" : "Review"),
+      h("p", {}, p.why + " " + p.todo), p.banner && h("p", { class: "note" }, "Reply: " + p.banner)))) : h("p", {}, "None of the tested ports is open.")) || "");
 }
 $("scan").addEventListener("click", e => act(() => call("scan", {}), e.target).then(tick));
 
@@ -142,17 +142,17 @@ function meter(id, rows, empty) {
 }
 function drawTraffic() {
   const t = state.traffic, c = state.capture;
-  $("capture").textContent = c.on ? "Arrêter la capture" : "Démarrer la capture"; $("capture").classList.toggle("on", c.on);
+  $("capture").textContent = c.on ? "Stop capture" : "Start capture"; $("capture").classList.toggle("on", c.on);
   $("iface").disabled = c.on; $("one-way").hidden = !c.one_way;
-  $("source").textContent = c.error || (c.source ? (c.on ? "En direct sur " : "Source : ") + c.source + ", " : "") + t.packets.toLocaleString("fr-CA") + " paquets, " + size(t.bytes) + (t.kept < t.packets ? " (les " + t.kept.toLocaleString("fr-CA") + " derniers gardés)" : "") + (c.lost ? ", " + c.lost.toLocaleString("fr-CA") + " perdus, trop rapides pour être lus" : "") + (c.on && c.limit ? ". " + c.limit : "");
+  $("source").textContent = c.error || (c.source ? (c.on ? "Live on " : "Source: ") + c.source + ", " : "") + t.packets.toLocaleString("en-CA") + " packets, " + size(t.bytes) + (t.kept < t.packets ? " (last " + t.kept.toLocaleString("en-CA") + " kept)" : "") + (c.lost ? ", " + c.lost.toLocaleString("en-CA") + " lost, too fast to read" : "") + (c.on && c.limit ? ". " + c.limit : "");
   const peak = Math.max(1, ...t.series.map(r => Math.max(r[1], r[2]))), now = t.series.at(-2) || [0, 0, 0];
   bars($("chart"), t.series.map(r => [r[1], r[2]]), 6, peak);
-  $("rate").textContent = t.series.length ? `Reçu ${size(now[1])}/s vers le haut, envoyé ${size(now[2])}/s vers le bas. Sommet : ${size(peak)}/s.` : "Le graphique commence avec la capture.";
-  meter("protos", t.protos.slice(0, 6), "Rien encore");
-  meter("talkers", t.talkers.slice(0, 6).map(x => [x.name || x.ip, x.bytes, x.ip]), "Rien encore");
+  $("rate").textContent = t.series.length ? `Received ${size(now[1])}/s, upward. Sent ${size(now[2])}/s, downward. Peak: ${size(peak)}/s.` : "The chart starts with the capture.";
+  meter("protos", t.protos.slice(0, 6), "Nothing yet");
+  meter("talkers", t.talkers.slice(0, 6).map(x => [x.name || x.ip, x.bytes, x.ip]), "Nothing yet");
   const d = t.diag, line = (name, n, note) => h("li", {}, h("button", { onclick: () => useFilter(`note == "${note}"`), disabled: !n }, name), h("span", { class: n ? "tag watch" : "" }, n || 0));
-  $("diag").replaceChildren(line("Retransmissions", d.retransmission, "retransmission"), line("Connexions refusées", d["connexion refusée"], "connexion refusée"),
-    line("Fenêtres pleines", d["fenêtre pleine"], "fenêtre pleine"), line("Échecs DNS", d["échec DNS"], "échec DNS"), h("li", {}, "Délai DNS moyen", h("span", {}, ms(t.dns_ms) || "Aucun")));
+  $("diag").replaceChildren(line("Retransmissions", d.retransmission, "retransmission"), line("Refused connections", d["connection refused"], "connection refused"),
+    line("Full windows", d["window full"], "window full"), line("DNS failures", d["DNS failure"], "DNS failure"), h("li", {}, "Average DNS delay", h("span", {}, ms(t.dns_ms) || "None")));
 }
 function packetRow([n, ts, src, dst, proto, len, info, note]) {
   return h("tr", { tabindex: 0, "data-n": n, "aria-selected": String(n === picked) }, h("td", {}, n), h("td", {}, clock(ts)), h("td", {}, src), h("td", {}, dst),
@@ -168,7 +168,7 @@ async function loadPackets(reset) {
   while (body.rows.length > 500) body.rows[0].remove();
   last = got.last;
   $("packets-empty").hidden = body.rows.length > 0;
-  $("packets-empty").textContent = state?.traffic.packets ? "Aucun paquet ne correspond à ce filtre." : "Aucun paquet. Démarrez la capture ou ouvrez un fichier.";
+  $("packets-empty").textContent = state?.traffic.packets ? "No packets match this filter." : "No packets. Start the capture or open a file.";
   if (following) $("packet-scroll").scrollTop = 1e9;
 }
 function follow(on) { following = on; $("follow").setAttribute("aria-pressed", String(on)); if (on) act(() => loadPackets(true)); }
@@ -185,7 +185,7 @@ $("filter-form").addEventListener("submit", e => { e.preventDefault(); applyFilt
 async function openPacket(n) {
   follow(false); picked = n;
   for (const r of $("packets").tBodies[0].rows) r.setAttribute("aria-selected", String(+r.dataset.n === n));
-  const p = await get("packet?n=" + n), box = $("detail"), hex = h("div", { class: "hex", tabindex: 0, "aria-label": "Octets du paquet" });
+  const p = await get("packet?n=" + n), box = $("detail"), hex = h("div", { class: "hex", tabindex: 0, "aria-label": "Packet bytes" });
   const bytes = p.hex.match(/../g) || [];
   const paint = (from, count) => {
     const rows = [];
@@ -201,7 +201,7 @@ async function openPacket(n) {
   paint(-1, 0);
   box.hidden = false;
   box.replaceChildren(
-    h("div", {}, h("div", { class: "head" }, h("h3", {}, "Paquet " + n), h("span", {}, p.stream && h("button", { onclick: () => act(() => openStream(n)) }, "Lire la conversation"), " ", h("button", { onclick: () => { box.hidden = true; } }, "Fermer"))),
+    h("div", {}, h("div", { class: "head" }, h("h3", {}, "Packet " + n), h("span", {}, p.stream && h("button", { onclick: () => act(() => openStream(n)) }, "Read conversation"), " ", h("button", { onclick: () => { box.hidden = true; } }, "Close"))),
       p.layers.map(([name, fields], i) => h("details", { open: i >= p.layers.length - 2 }, h("summary", {}, name), h("dl", {}, fields.map(([k, v, o, c]) =>
         h("div", { tabindex: 0, onmouseenter: () => paint(o, c), onfocus: () => paint(o, c) }, h("dt", {}, k), h("dd", {}, v))))))), hex);
 }
@@ -212,7 +212,7 @@ $("packets").tBodies[0].addEventListener("keydown", e => {
 });
 async function openStream(n) {
   const parts = await get("stream?n=" + n), first = parts[0]?.[0];
-  $("stream-body").replaceChildren(...(parts.length ? parts.map(([who, text]) => h("div", {}, h("p", { class: "note" }, who), h("div", { class: "stream-part" + (who === first ? "" : " back") }, text))) : [h("p", {}, "Cette conversation ne contient aucune donnée.")]));
+  $("stream-body").replaceChildren(...(parts.length ? parts.map(([who, text]) => h("div", {}, h("p", { class: "note" }, who), h("div", { class: "stream-part" + (who === first ? "" : " back") }, text))) : [h("p", {}, "This conversation contains no data.")]));
   $("stream").showModal();
 }
 $("stream-close").addEventListener("click", () => $("stream").close());
@@ -225,7 +225,7 @@ $("capture").addEventListener("click", e => act(async () => {
 $("clear").addEventListener("click", () => act(async () => { await call("clear", {}); $("detail").hidden = true; await loadPackets(true); await tick(); }));
 $("file").addEventListener("change", e => act(async () => {
   const f = e.target.files[0]; if (!f) return;
-  $("source").textContent = "Lecture de " + f.name;
+  $("source").textContent = "Reading " + f.name;
   try { await call("open?nom=" + encodeURIComponent(f.name), f, true); } finally { e.target.value = ""; }
   $("detail").hidden = true; await loadPackets(true); await tick();
 }));
@@ -242,17 +242,17 @@ function drawFlows() {
   const want = $("flow-search").value.toLowerCase();
   const rows = flows.filter(f => !want || [f.a, f.b, f.host, f.program, f.proto].join(" ").toLowerCase().includes(want));
   $("flows").tBodies[0].replaceChildren(...rows.map(f => {
-    const go = () => { useFilter(`ip == ${f.a} et ip == ${f.b} et port == ${f.aport} et port == ${f.bport}`); show("trafic"); };
-    return h("tr", { tabindex: 0, onclick: go, onkeydown: e => e.key === "Enter" && go() }, h("td", {}, f.a + " : " + f.aport), h("td", {}, f.b + " : " + f.bport), h("td", {}, f.host), h("td", {}, f.program || "inconnu"), h("td", {}, f.proto),
+    const go = () => { useFilter(`ip == ${f.a} and ip == ${f.b} and port == ${f.aport} and port == ${f.bport}`); show("trafic"); };
+    return h("tr", { tabindex: 0, onclick: go, onkeydown: e => e.key === "Enter" && go() }, h("td", {}, f.a + " : " + f.aport), h("td", {}, f.b + " : " + f.bport), h("td", {}, f.host), h("td", {}, f.program || "unknown"), h("td", {}, f.proto),
       h("td", {}, size(f.sent)), h("td", {}, size(f.received)), h("td", {}, ms(f.rtt)), h("td", {}, f.retrans ? h("span", { class: "tag watch" }, f.retrans) : 0));
   }));
   $("flows-empty").hidden = rows.length > 0;
-  $("flows-empty").textContent = flows.length ? "Aucune conversation ne correspond." : "Aucune conversation. Démarrez la capture dans Trafic.";
+  $("flows-empty").textContent = flows.length ? "No conversations match." : "No conversations. Start the capture in Traffic.";
 }
 $("flow-search").addEventListener("input", drawFlows);
 $("files").addEventListener("click", e => act(async () => {
   const list = await get("files");
-  $("file-list").replaceChildren(...(list.length ? list.map((f, i) => h("li", {}, h("span", {}, f.name + ", " + (f.type || "type inconnu") + ", " + size(f.size)), h("button", { onclick: ev => act(() => save("file?i=" + i, f.name), ev.target) }, "Télécharger"))) : [h("li", {}, "Aucun fichier non chiffré dans cette capture.")]));
+  $("file-list").replaceChildren(...(list.length ? list.map((f, i) => h("li", {}, h("span", {}, f.name + ", " + (f.type || "unknown type") + ", " + size(f.size)), h("button", { onclick: ev => act(() => save("file?i=" + i, f.name), ev.target) }, "Download"))) : [h("li", {}, "No unencrypted files in this capture.")]));
 }, e.target));
 
 // ---- Alertes et santé ----
@@ -263,26 +263,26 @@ function drawAlerts() {
   if (key === alertsDrawn) return;
   alertsDrawn = key;
   const bad = list.filter(a => a.level === "grave").length;
-  $("alert-note").textContent = list.length ? (bad ? bad + (bad > 1 ? " graves, à traiter en premier. " : " grave, à traiter en premier. ") : "") + "Chaque alerte donne la correction à faire." : "Rien à signaler pour l'instant.";
+  $("alert-note").textContent = list.length ? (bad ? bad + " serious, to fix first. " : "") + "Each alert gives the fix to apply." : "Nothing to report for now.";
   $("alerts").replaceChildren(...(list.length ? list.map(a => h("li", { class: "glass " + a.level },
-    h("div", {}, h("span", { class: "tag " + (a.level === "grave" ? "watch" : "") }, a.level === "grave" ? "Grave" : "À revoir"), h("h3", { class: "big" }, a.title), h("p", {}, a.why),
-      h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "vu " + a.count + " fois"].filter(Boolean).join(", "))),
-    h("div", { class: "todo" }, h("strong", {}, "À faire"), h("p", {}, a.todo)))) : [h("li", { class: "glass calm" }, h("h3", { class: "big" }, "Aucune alerte"), h("p", {}, "Analysez le réseau et lancez une capture pour que Voisin Malin cherche les problèmes. Il ne peut pas tout détecter."))]));
+    h("div", {}, h("span", { class: "tag " + (a.level === "grave" ? "watch" : "") }, a.level === "grave" ? "Serious" : "Review"), h("h3", { class: "big" }, a.title), h("p", {}, a.why),
+      h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "seen " + a.count + " times"].filter(Boolean).join(", "))),
+    h("div", { class: "todo" }, h("strong", {}, "What to do"), h("p", {}, a.todo)))) : [h("li", { class: "glass calm" }, h("h3", { class: "big" }, "No alerts"), h("p", {}, "Scan the network and start a capture so that Voisin Malin can look for problems. It can't detect everything."))]));
 }
 function drawHealth() {
   const m = state.monitor, now = m.history.at(-1);
-  $("monitor").textContent = m.on ? "Arrêter la surveillance" : "Démarrer la surveillance"; $("monitor").classList.toggle("on", m.on);
+  $("monitor").textContent = m.on ? "Stop monitoring" : "Start monitoring"; $("monitor").classList.toggle("on", m.on);
   $("verdict").classList.toggle("panne", m.level === "panne");
-  $("verdict-text").textContent = m.verdict || (m.on ? "Première mesure en cours." : "La surveillance est arrêtée.");
+  $("verdict-text").textContent = m.verdict || (m.on ? "Taking the first measurement." : "Monitoring is off.");
   const reply = i => !m.on || !now ? "" : now[i] == null ? "cut" : "ok";
-  const links = [["Cet ordinateur", state.net.ip, ""], ["Routeur", state.net.gateway || "Inconnu", reply(1)], ["Internet", "1.1.1.1 ou 8.8.8.8", reply(2)], ["Serveur DNS", (state.net.dns || [])[0] || "Inconnu", reply(3)]];
-  $("chain").replaceChildren(...links.map(([name, where, how]) => h("li", { class: how }, h("strong", {}, name), h("span", {}, where), how && h("span", { class: "state " + (how === "cut" ? "watch" : "known") }, how === "cut" ? "Ne répond pas" : "Répond"))));
-  $("probes").replaceChildren(...["Routeur", "Internet", "Serveur DNS"].map((name, i) => {
-    const vals = m.history.map(r => r[i + 1]), top = Math.max(1, ...vals.filter(v => v != null)), svg = s("svg", { preserveAspectRatio: "none", role: "img", "aria-label": "Délais de réponse, " + name });
+  const links = [["This computer", state.net.ip, ""], ["Router", state.net.gateway || "Unknown", reply(1)], ["Internet", "1.1.1.1 or 8.8.8.8", reply(2)], ["DNS server", (state.net.dns || [])[0] || "Unknown", reply(3)]];
+  $("chain").replaceChildren(...links.map(([name, where, how]) => h("li", { class: how }, h("strong", {}, name), h("span", {}, where), how && h("span", { class: "state " + (how === "cut" ? "watch" : "known") }, how === "cut" ? "Not responding" : "Responding"))));
+  $("probes").replaceChildren(...["Router", "Internet", "DNS server"].map((name, i) => {
+    const vals = m.history.map(r => r[i + 1]), top = Math.max(1, ...vals.filter(v => v != null)), svg = s("svg", { preserveAspectRatio: "none", role: "img", "aria-label": "Response times, " + name });
     if (vals.length) bars(svg, vals.map(v => v == null ? [top, 0, "lost"] : [v, 0]), 6, top);
-    return h("div", { class: "glass probe" }, h("h3", {}, name), h("strong", {}, now ? ms(now[i + 1]) || "Sans réponse" : "Pas de mesure"), svg);
+    return h("div", { class: "glass probe" }, h("h3", {}, name), h("strong", {}, now ? ms(now[i + 1]) || "No response" : "No measurement"), svg);
   }));
-  $("outages").replaceChildren(...(m.outages.length ? m.outages.slice().reverse().map(o => h("li", {}, h("span", {}, o.cause), h("span", {}, date(o.start) + (o.end ? ", " + Math.max(1, Math.round((o.end - o.start) / 60)) + " min" : ", en cours")))) : [h("li", {}, "Aucune panne notée.")]));
+  $("outages").replaceChildren(...(m.outages.length ? m.outages.slice().reverse().map(o => h("li", {}, h("span", {}, o.cause), h("span", {}, date(o.start) + (o.end ? ", " + Math.max(1, Math.round((o.end - o.start) / 60)) + " min" : ", ongoing")))) : [h("li", {}, "No outages recorded.")]));
 }
 $("monitor").addEventListener("click", e => act(async () => { await call("monitor", { on: !state.monitor.on }); await tick(); }, e.target));
 
@@ -302,8 +302,8 @@ async function tick() {
     notice("", "liaison");
     if (!state.consent && !$("consent").open) $("consent").showModal();
     const sc = state.scan;
-    $("scan").disabled = sc.on; $("scan").textContent = sc.on ? "Analyse en cours" : "Analyser le réseau";
-    $("scan-note").textContent = sc.error || (sc.on ? sc.text + (sc.total ? ", " + Math.round(sc.done / sc.total * 100) + " %" : "") : sc.last ? "Dernière analyse : " + date(sc.last) : "Lancez une analyse pour voir les appareils.");
+    $("scan").disabled = sc.on; $("scan").textContent = sc.on ? "Scanning" : "Scan the network";
+    $("scan-note").textContent = sc.error || (sc.on ? sc.text + (sc.total ? ", " + Math.round(sc.done / sc.total * 100) + "%" : "") : sc.last ? "Last scan: " + date(sc.last) : "Scan the network to see its devices.");
     $("auto").checked = sc.auto;
     $("live-capture").hidden = !state.capture.on; $("live-monitor").hidden = !state.monitor.on;
     drawAlerts();

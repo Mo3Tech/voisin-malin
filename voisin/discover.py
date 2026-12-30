@@ -22,43 +22,43 @@ NO_WINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
 
 # port : (service, niveau, explication, correction)
 PORTS = {
-    21: ("FTP", "moyen", "Transfert de fichiers sans chiffrement.", "Utilisez SFTP ou FTPS, ou fermez le service."),
-    22: ("SSH", "info", "Administration à distance chiffrée.", "Gardez-le à jour et préférez les clés aux mots de passe."),
-    23: ("Telnet", "grave", "Administration à distance sans chiffrement.", "Désactivez Telnet et passez à SSH."),
-    25: ("SMTP", "info", "Serveur de courriel.", "Normal seulement sur un serveur de courriel."),
-    53: ("DNS", "info", "Serveur de noms.", "Normal sur un routeur."),
-    80: ("HTTP", "info", "Page web sans chiffrement.", "Si c'est une page d'administration, utilisez HTTPS."),
-    88: ("Kerberos", "info", "Contrôleur de domaine.", "Normal sur un contrôleur de domaine."),
-    110: ("POP3", "moyen", "Courriel sans chiffrement.", "Utilisez POP3S (port 995)."),
-    111: ("RPC", "info", "Services Unix.", "Fermez-le si NFS ne sert pas."),
-    135: ("RPC Windows", "info", "Service Windows.", "Normal en local, à ne jamais exposer à Internet."),
-    139: ("NetBIOS", "moyen", "Ancien partage Windows.", "Désactivez NetBIOS si aucun vieil appareil n'en dépend."),
-    143: ("IMAP", "moyen", "Courriel sans chiffrement.", "Utilisez IMAPS (port 993)."),
-    389: ("LDAP", "info", "Annuaire.", "Préférez LDAPS (port 636)."),
-    443: ("HTTPS", "info", "Page web chiffrée.", "Rien à faire."),
-    445: ("SMB", "info", "Partage de fichiers.", "Vérifiez que SMB 1 est désactivé et que les partages demandent un compte."),
-    515: ("LPD", "info", "Impression.", "Normal sur une imprimante."),
-    548: ("AFP", "moyen", "Ancien partage Apple.", "Passez à SMB."),
-    554: ("RTSP", "moyen", "Flux de caméra.", "Vérifiez que la caméra demande un mot de passe."),
-    631: ("IPP", "info", "Impression.", "Normal sur une imprimante."),
-    1433: ("SQL Server", "moyen", "Base de données visible sur le réseau.", "Limitez l'accès aux serveurs qui en ont besoin."),
-    1883: ("MQTT", "moyen", "Messages d'objets connectés, sans chiffrement.", "Exigez un compte et activez TLS."),
-    2049: ("NFS", "moyen", "Partage de fichiers Unix.", "Limitez les adresses autorisées."),
-    2375: ("Docker", "grave", "Contrôle total de la machine, sans mot de passe.", "Fermez ce port tout de suite."),
-    3306: ("MySQL", "moyen", "Base de données visible sur le réseau.", "Limitez l'accès aux serveurs qui en ont besoin."),
-    3389: ("Bureau à distance", "moyen", "Prise de contrôle à distance de Windows.", "Exigez NLA et l'authentification multifacteur, et n'ouvrez jamais ce port vers Internet."),
-    5000: ("UPnP ou web", "info", "Service web ou UPnP.", "Vérifiez à quoi il sert."),
-    5432: ("PostgreSQL", "moyen", "Base de données visible sur le réseau.", "Limitez l'accès aux serveurs qui en ont besoin."),
-    5900: ("VNC", "grave", "Prise de contrôle à distance, souvent peu protégée.", "Désactivez VNC ou faites-le passer par un VPN."),
-    5985: ("WinRM", "moyen", "Administration Windows à distance.", "Limitez-le aux postes d'administration."),
-    6379: ("Redis", "grave", "Base de données souvent sans mot de passe.", "Limitez-la à la machine locale."),
-    7547: ("TR-069", "moyen", "Gestion à distance par le fournisseur Internet.", "Demandez au fournisseur si elle est nécessaire."),
-    8000: ("HTTP", "info", "Page web.", "Vérifiez à quoi elle sert."),
-    8080: ("HTTP", "info", "Page web, souvent d'administration.", "Vérifiez qu'elle demande un mot de passe."),
-    8443: ("HTTPS", "info", "Page web chiffrée.", "Vérifiez à quoi elle sert."),
-    9100: ("Impression", "info", "Impression directe.", "Normal sur une imprimante."),
-    9200: ("Elasticsearch", "grave", "Données souvent lisibles sans mot de passe.", "Activez l'authentification."),
-    27017: ("MongoDB", "grave", "Base de données souvent sans mot de passe.", "Activez l'authentification et limitez l'accès."),
+    21: ("FTP", "moyen", "File transfer without encryption.", "Use SFTP or FTPS, or close the service."),
+    22: ("SSH", "info", "Encrypted remote administration.", "Keep it up to date and prefer keys to passwords."),
+    23: ("Telnet", "grave", "Remote administration without encryption.", "Turn off Telnet and switch to SSH."),
+    25: ("SMTP", "info", "Mail server.", "Normal only on a mail server."),
+    53: ("DNS", "info", "Name server.", "Normal on a router."),
+    80: ("HTTP", "info", "Web page without encryption.", "If it is an administration page, use HTTPS."),
+    88: ("Kerberos", "info", "Domain controller.", "Normal on a domain controller."),
+    110: ("POP3", "moyen", "Mail without encryption.", "Use POP3S (port 995)."),
+    111: ("RPC", "info", "Unix services.", "Close it if NFS isn't used."),
+    135: ("Windows RPC", "info", "Windows service.", "Normal on a local network. Never expose it to the Internet."),
+    139: ("NetBIOS", "moyen", "Old Windows sharing.", "Turn off NetBIOS if no old device depends on it."),
+    143: ("IMAP", "moyen", "Mail without encryption.", "Use IMAPS (port 993)."),
+    389: ("LDAP", "info", "Directory.", "Prefer LDAPS (port 636)."),
+    443: ("HTTPS", "info", "Encrypted web page.", "Nothing to do."),
+    445: ("SMB", "info", "File sharing.", "Check that SMB 1 is off and that shares require an account."),
+    515: ("LPD", "info", "Printing.", "Normal on a printer."),
+    548: ("AFP", "moyen", "Old Apple sharing.", "Switch to SMB."),
+    554: ("RTSP", "moyen", "Camera stream.", "Check that the camera asks for a password."),
+    631: ("IPP", "info", "Printing.", "Normal on a printer."),
+    1433: ("SQL Server", "moyen", "Database visible on the network.", "Limit access to the servers that need it."),
+    1883: ("MQTT", "moyen", "Messages from connected devices, without encryption.", "Require an account and turn on TLS."),
+    2049: ("NFS", "moyen", "Unix file sharing.", "Limit the allowed addresses."),
+    2375: ("Docker", "grave", "Full control of the machine, without a password.", "Close this port right away."),
+    3306: ("MySQL", "moyen", "Database visible on the network.", "Limit access to the servers that need it."),
+    3389: ("Remote Desktop", "moyen", "Remote control of Windows.", "Require NLA and multifactor authentication, and never open this port to the Internet."),
+    5000: ("UPnP or web", "info", "Web or UPnP service.", "Check what it is for."),
+    5432: ("PostgreSQL", "moyen", "Database visible on the network.", "Limit access to the servers that need it."),
+    5900: ("VNC", "grave", "Remote control, often poorly protected.", "Turn off VNC or run it through a VPN."),
+    5985: ("WinRM", "moyen", "Remote Windows administration.", "Limit it to administration computers."),
+    6379: ("Redis", "grave", "Database, often without a password.", "Limit it to the local machine."),
+    7547: ("TR-069", "moyen", "Remote management by the Internet provider.", "Ask the provider whether it is needed."),
+    8000: ("HTTP", "info", "Web page.", "Check what it is for."),
+    8080: ("HTTP", "info", "Web page, often for administration.", "Check that it asks for a password."),
+    8443: ("HTTPS", "info", "Encrypted web page.", "Check what it is for."),
+    9100: ("Printing", "info", "Direct printing.", "Normal on a printer."),
+    9200: ("Elasticsearch", "grave", "Data often readable without a password.", "Turn on authentication."),
+    27017: ("MongoDB", "grave", "Database, often without a password.", "Turn on authentication and limit access."),
 }
 
 
@@ -202,10 +202,10 @@ def _mac_info(info):
 def targets(subnet, me):
     """Adresses à tester. Les grands réseaux sont limités aux voisins proches."""
     if offline(me):
-        raise ValueError("Cet ordinateur n'est relié à aucun réseau. Vérifiez le Wi-Fi ou le câble.")
+        raise ValueError("This computer isn't connected to any network. Check the Wi-Fi or the cable.")
     net = ipaddress.ip_network(subnet, strict=False)
     if not net.is_private:
-        raise ValueError("Voisin Malin analyse seulement les réseaux privés.")
+        raise ValueError("Voisin Malin only analyses private networks.")
     if net.num_addresses > MAX_HOSTS + 2:
         net = ipaddress.ip_network("%s/22" % me, strict=False)
     return [str(h) for h in net.hosts() if str(h) != me], str(net)
@@ -362,9 +362,13 @@ def maker(hw):
     return "" if not hw or private_mac(hw) else _makers().get(hw.replace(":", "")[:6], "")
 
 
+def port_text(port):
+    return dict(zip(("service", "level", "why", "todo"), PORTS.get(port, ())))
+
+
 def scan_ports(ip, timeout=0.8):
     if not ipaddress.ip_address(ip).is_private:
-        raise ValueError("Voisin Malin teste seulement les adresses privées.")
+        raise ValueError("Voisin Malin only tests private addresses.")
 
     def probe(port):
         try:
@@ -380,7 +384,7 @@ def scan_ports(ip, timeout=0.8):
             return None
     with cf.ThreadPoolExecutor(20) as pool:
         opened = [r for r in pool.map(probe, PORTS) if r]
-    return [dict(zip(("service", "level", "why", "todo"), PORTS[port]), port=port, banner=banner)
+    return [dict(port_text(port), port=port, banner=banner)
             for port, banner in opened]
 
 

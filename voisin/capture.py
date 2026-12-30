@@ -33,11 +33,11 @@ def open_live(iface, local_ip, guid=""):
         return _open_bpf(iface)
     except PermissionError:
         raise CaptureError(
-            "La capture demande des droits d'administrateur. " +
-            ("Fermez Voisin Malin, puis rouvrez-le par clic droit, « Exécuter en tant qu'administrateur »."
-             if sys.platform == "win32" else "Relancez Voisin Malin avec sudo.")) from None
+            "Capture needs administrator rights. " +
+            ("Close Voisin Malin, then right-click it and choose \"Run as administrator\"."
+             if sys.platform == "win32" else "Start Voisin Malin again with sudo.")) from None
     except OSError as e:
-        raise CaptureError("Impossible d'ouvrir la carte réseau : %s" % e) from None
+        raise CaptureError("Couldn't open the network adapter: %s" % e) from None
 
 
 class _Header(ctypes.Structure):
@@ -60,7 +60,7 @@ def load_pcap():
 
 def limit(link):
     """Ce que la capture ne voit pas, faute de Npcap."""
-    return ("Npcap n'est pas installé : IPv4 seulement, sans ARP ni IPv6"
+    return ("Npcap isn't installed: IPv4 only, without ARP or IPv6"
             if sys.platform == "win32" and link == LINK_RAW else "")
 
 
@@ -85,7 +85,7 @@ def open_pcap(lib, device):
                                  ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte))]
     handle = lib.pcap_open_live(device.encode(), SNAPLEN, 1, 200, err)
     if not handle:
-        raise CaptureError("La capture n'a pas pu démarrer : %s" % err.value.decode("utf-8", "replace"))
+        raise CaptureError("The capture couldn't start: %s" % err.value.decode("utf-8", "replace"))
     # Sans blocage : selon le système, le délai demandé plus haut n'est pas garanti.
     lib.pcap_setnonblock.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p]
     lib.pcap_setnonblock(handle, 1, err)
@@ -94,7 +94,7 @@ def open_pcap(lib, device):
     def read():
         got = lib.pcap_next_ex(handle, ctypes.byref(head), ctypes.byref(data))
         if got < 0:
-            raise OSError("la carte réseau ne répond plus")
+            raise OSError("the network adapter stopped responding")
         if got == 0:
             time.sleep(0.02)
             return None
@@ -175,7 +175,7 @@ def _open_bpf(iface):
         except OSError:
             continue
     if fd is None:
-        raise CaptureError("Aucun périphérique de capture libre.")
+        raise CaptureError("No capture device is free.")
     try:
         size = struct.unpack("I", fcntl.ioctl(fd, 0x40044266, b"\0" * 4))[0]      # BIOCGBLEN
         fcntl.ioctl(fd, 0x8020426C, struct.pack("16s16x", iface.encode()))         # BIOCSETIF
@@ -209,7 +209,7 @@ def read_file(data):
     kinds = {b"\xd4\xc3\xb2\xa1": ("<", 1e6), b"\xa1\xb2\xc3\xd4": (">", 1e6),
              b"\x4d\x3c\xb2\xa1": ("<", 1e9), b"\xa1\xb2\x3c\x4d": (">", 1e9)}
     if magic not in kinds or len(data) < 24:
-        raise CaptureError("Ce fichier n'est pas une capture pcap ou pcapng.")
+        raise CaptureError("This file isn't a pcap or pcapng capture.")
     order, unit = kinds[magic]
     link = struct.unpack_from(order + "I", data, 20)[0] & 0xFFFF
     o = 24

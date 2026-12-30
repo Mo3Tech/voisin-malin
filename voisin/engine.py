@@ -142,7 +142,7 @@ class Engine:
         elif p.flags & 0x12 == 0x12 and f.syn and f.rtt is None:
             f.rtt = max(0.0, p.ts - f.syn) * 1000
         if p.flags & 4 and f.syn and f.rtt is None and ends[0] == f.b:
-            p.meta["note"] = "connexion refusée"
+            p.meta["note"] = "connection refused"
         if p.flags & 5:
             f.closed = True
         size = p.payload[1] - p.payload[0]
@@ -179,20 +179,20 @@ class Engine:
             twin = "" if ip != self.gateway or old == mac else next(
                 (x for x, hw in self.arp.items() if hw == mac and x != ip and ":" not in x), "")
         if twin:
-            self.alert(("jumeau", ip), "moyen", "La passerelle et %s ont la même adresse MAC" % twin,
-                       "Un appareil se fait peut-être passer pour la passerelle afin de lire le trafic. Un routeur "
-                       "à plusieurs adresses ou un répéteur Wi-Fi donne le même signe.",
-                       "Comparez la MAC avec l'étiquette du routeur. Si elle ne correspond pas, débranchez l'appareil "
-                       "%s et avertissez le responsable du réseau." % twin, "%s et %s : %s" % (ip, twin, mac), ts)
+            self.alert(("jumeau", ip), "moyen", "The gateway and %s have the same MAC address" % twin,
+                       "A device may be posing as the gateway to read the traffic. A router "
+                       "with several addresses or a Wi-Fi repeater gives the same sign.",
+                       "Compare the MAC with the router's label. If it doesn't match, unplug the device "
+                       "%s and tell the person in charge of the network." % twin, "%s and %s: %s" % (ip, twin, mac), ts)
         if old and old != mac:
             gate = ip == self.gateway
             self.alert(("arp", ip), "grave" if gate else "moyen",
-                       "La passerelle a changé d'adresse MAC" if gate else "Deux appareils utilisent %s" % ip,
-                       "Quelqu'un peut se faire passer pour cet appareil et lire le trafic. "
-                       "Un remplacement de matériel ou un conflit d'adresse donne le même signe.",
-                       "Comparez la MAC avec l'étiquette du routeur ou de l'appareil. Si elle ne "
-                       "correspond pas, débranchez l'appareil inconnu et avertissez le responsable du réseau.",
-                       "%s : %s, puis %s" % (ip, old, mac), ts)
+                       "The gateway's MAC address changed" if gate else "Two devices are using %s" % ip,
+                       "Someone may be posing as this device and reading the traffic. "
+                       "Replaced hardware or an address conflict gives the same sign.",
+                       "Compare the MAC with the label on the router or the device. If it doesn't "
+                       "match, unplug the unknown device and tell the person in charge of the network.",
+                       "%s: %s, then %s" % (ip, old, mac), ts)
         self.on_neighbor(ip, mac, name)
 
     def _detect(self, p):
@@ -210,27 +210,27 @@ class Engine:
             if d.get("server") and d.get("type") in ("Offer", "ACK"):
                 self.dhcp_servers[d["server"]] = p.ts
                 if len(self.dhcp_servers) > 1:
-                    self.alert(("dhcp",), "grave", "Plusieurs serveurs DHCP répondent",
-                               "Un second serveur DHCP distribue des adresses. C'est souvent un routeur "
-                               "personnel branché par erreur, parfois une attaque.",
-                               "Repérez l'appareil qui n'est pas votre routeur et débranchez-le.",
+                    self.alert(("dhcp",), "grave", "Several DHCP servers are answering",
+                               "A second DHCP server is handing out addresses. It is often a personal "
+                               "router plugged in by mistake, sometimes an attack.",
+                               "Find the device that isn't your router and unplug it.",
                                ", ".join(sorted(self.dhcp_servers)[:8]), p.ts)
         if m.get("cleartext"):
-            self.alert(("clair", m["cleartext"], p.dst), "grave", "Connexion en clair avec %s" % m["cleartext"],
-                       "Le nom d'usager et le mot de passe passent sans chiffrement. Toute personne "
-                       "sur le trajet peut les lire. Voisin Malin ne les affiche pas dans ce résumé.",
-                       "Passez à une version chiffrée (SSH, FTPS, HTTPS), puis changez le mot de passe.",
-                       "%s vers %s" % (p.src, p.dst), p.ts)
+            self.alert(("clair", m["cleartext"], p.dst), "grave", "Unencrypted sign-in with %s" % m["cleartext"],
+                       "The user name and password are sent without encryption. Anyone "
+                       "along the way can read them. Voisin Malin doesn't show them in this summary.",
+                       "Switch to an encrypted version (SSH, FTPS, HTTPS), then change the password.",
+                       "%s to %s" % (p.src, p.dst), p.ts)
         if m.get("smb1"):
-            self.alert(("smb1", p.dst), "grave", "Partage de fichiers SMB version 1",
-                       "Cette ancienne version a des failles connues, utilisées par des rançongiciels.",
-                       "Désactivez SMB 1 sur l'appareil, ou remplacez-le s'il ne connaît rien d'autre.",
-                       "%s vers %s" % (p.src, p.dst), p.ts)
+            self.alert(("smb1", p.dst), "grave", "SMB version 1 file sharing",
+                       "This old version has known flaws, used by ransomware.",
+                       "Turn off SMB 1 on the device, or replace it if it supports nothing newer.",
+                       "%s to %s" % (p.src, p.dst), p.ts)
         if m.get("tls") in ("SSL 3.0", "TLS 1.0", "TLS 1.1"):
-            self.alert(("tls", p.src), "moyen", "Chiffrement dépassé (%s)" % m["tls"],
-                       "Ce serveur accepte une version de TLS retirée des bonnes pratiques.",
-                       "Activez TLS 1.2 ou 1.3 sur le serveur, ou mettez-le à jour.",
-                       "Serveur %s" % p.src, p.ts)
+            self.alert(("tls", p.src), "moyen", "Outdated encryption (%s)" % m["tls"],
+                       "This server accepts a TLS version that is no longer considered safe.",
+                       "Turn on TLS 1.2 or 1.3 on the server, or update it.",
+                       "Server %s" % p.src, p.ts)
         if p.transport == "TCP" and p.flags & 0x12 == 2 and p.src not in self.quiet_sources:
             seen = self.syns.setdefault((p.src, p.dst), {})
             seen[p.dport] = p.ts
@@ -239,11 +239,11 @@ class Engine:
                 seen = {k: t for k, t in seen.items() if p.ts - t < 15}
                 self.syns[(p.src, p.dst)] = seen
                 if len(seen) >= 20:
-                    self.alert(("scan", p.src, p.dst), "moyen", "%s teste les ports de %s" % (p.src, p.dst),
-                               "Au moins 20 ports différents en 15 secondes. C'est un outil d'inventaire, "
-                               "ou un appareil infecté qui cherche une cible.",
-                               "Demandez à qui appartient cet appareil. Si personne ne sait, isolez-le "
-                               "du réseau et lancez un antivirus.", "%d ports" % len(seen), p.ts)
+                    self.alert(("scan", p.src, p.dst), "moyen", "%s is testing the ports of %s" % (p.src, p.dst),
+                               "At least 20 different ports in 15 seconds. This is either an inventory tool "
+                               "or an infected device looking for a target.",
+                               "Ask who owns this device. If nobody knows, isolate it "
+                               "from the network and run an antivirus.", "%d ports" % len(seen), p.ts)
                     self.syns[(p.src, p.dst)] = {}
 
     def _detect_dns(self, p, d):
@@ -253,16 +253,16 @@ class Engine:
             bounded(self.dns_wait, 2000)
             name = d["questions"][0][0] if d["questions"] else ""
             if len(name) > 100 and p.proto == "DNS":
-                self.alert(("tunnel", p.src), "moyen", "Noms DNS anormalement longs",
-                           "Des données peuvent être cachées dans les questions DNS. Certains antivirus "
-                           "et réseaux de diffusion font pareil sans danger.",
-                           "Vérifiez le domaine demandé et les programmes ouverts sur l'appareil.",
-                           "%s demande %s…" % (p.src, name[:80]), p.ts)
+                self.alert(("tunnel", p.src), "moyen", "Unusually long DNS names",
+                           "Data may be hidden in DNS queries. Some antivirus programs "
+                           "and content delivery networks do the same harmlessly.",
+                           "Check the domain requested and the programs open on the device.",
+                           "%s asks for %s…" % (p.src, name[:80]), p.ts)
             return
         if key in self.dns_wait and p.proto == "DNS":
             self.dns_times.append(max(0.0, p.ts - self.dns_wait.pop(key)) * 1000)
         if d["code"] and p.proto == "DNS":
-            p.meta["note"] = "échec DNS"
+            p.meta["note"] = "DNS failure"
         for name, kind, value, _ in d["answers"]:
             if kind in (1, 28):
                 self.names[value] = d["questions"][0][0] if d["questions"] else name
@@ -272,10 +272,10 @@ class Engine:
             bounded(self.nx, 2000)
             times.append(p.ts)
             if len(times) == 50 and p.ts - times[0] < 60:
-                self.alert(("nx", p.dst), "moyen", "Beaucoup de noms inexistants",
-                           "Cet appareil a demandé 50 noms introuvables en une minute. Cela arrive avec "
-                           "une mauvaise configuration DNS et avec certains logiciels malveillants.",
-                           "Vérifiez le suffixe DNS de l'appareil, puis lancez un antivirus.", p.dst, p.ts)
+                self.alert(("nx", p.dst), "moyen", "Many names that don't exist",
+                           "This device asked for 50 names that don't exist in one minute. This happens with "
+                           "a wrong DNS configuration and with some malware.",
+                           "Check the device's DNS suffix, then run an antivirus.", p.dst, p.ts)
 
     # ---- lecture ----
     def list_packets(self, after=0, test=None, limit=500):

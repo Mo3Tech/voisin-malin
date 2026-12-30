@@ -18,39 +18,39 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):       # terminal Windows : accents sans plantage
             stream.reconfigure(errors="replace")
-    ap = argparse.ArgumentParser(prog="voisin", description="Analyseur de réseau local, gratuit et open source.")
+    ap = argparse.ArgumentParser(prog="voisin", description="Free, open source local network analyser.")
     ap.add_argument("--version", action="version", version="Voisin Malin " + __version__)
     sub = ap.add_subparsers(dest="cmd")
-    ui = sub.add_parser("interface", help="ouvrir l'interface (par défaut)")
+    ui = sub.add_parser("interface", help="open the interface (default)")
     for p in (ap, ui):
-        p.add_argument("--port", type=int, default=argparse.SUPPRESS, help="port local, 8765 par défaut")
-        p.add_argument("--demo", action="store_true", default=argparse.SUPPRESS, help="réseau fictif, sans droits spéciaux")
-        p.add_argument("--no-browser", action="store_true", default=argparse.SUPPRESS, help="ne pas ouvrir le navigateur")
-    sc = sub.add_parser("scan", help="lister les appareils dans le terminal")
-    sc.add_argument("--public-ip", action="store_true", help="demander aussi l'IP publique à api.ipify.org")
-    sc.add_argument("--json", action="store_true", help="sortie JSON")
-    sc.add_argument("--output", metavar="FICHIER", help="enregistrer le résultat")
-    cp = sub.add_parser("capture", help="capturer dans le terminal")
-    cp.add_argument("--filter", default="", help="exemple : \"dns ou port == 443\"")
-    cp.add_argument("--count", type=int, default=0, help="arrêter après ce nombre de paquets")
-    cp.add_argument("--write", metavar="FICHIER", help="enregistrer en pcap au fur et à mesure")
-    cp.add_argument("--rotate", metavar="MO", type=int, default=0, help="nouveau fichier à chaque tranche de MO mégaoctets")
-    cp.add_argument("--keep", metavar="N", type=int, default=0, help="avec --rotate, garder seulement les N derniers fichiers")
+        p.add_argument("--port", type=int, default=argparse.SUPPRESS, help="local port, 8765 by default")
+        p.add_argument("--demo", action="store_true", default=argparse.SUPPRESS, help="fictional network, no special rights needed")
+        p.add_argument("--no-browser", action="store_true", default=argparse.SUPPRESS, help="don't open the browser")
+    sc = sub.add_parser("scan", help="list the devices in the terminal")
+    sc.add_argument("--public-ip", action="store_true", help="also ask api.ipify.org for the public IP")
+    sc.add_argument("--json", action="store_true", help="JSON output")
+    sc.add_argument("--output", metavar="FILE", help="save the result")
+    cp = sub.add_parser("capture", help="capture in the terminal")
+    cp.add_argument("--filter", default="", help="example: \"dns or port == 443\"")
+    cp.add_argument("--count", type=int, default=0, help="stop after this many packets")
+    cp.add_argument("--write", metavar="FILE", help="save to pcap as packets arrive")
+    cp.add_argument("--rotate", metavar="MB", type=int, default=0, help="start a new file every MB megabytes")
+    cp.add_argument("--keep", metavar="N", type=int, default=0, help="with --rotate, keep only the last N files")
     for p in (sc, cp):
-        p.add_argument("--autorise", action="store_true", help="je confirme avoir le droit d'analyser ce réseau")
-        p.add_argument("--interface", metavar="NOM", default="", help="carte réseau à utiliser")
-    rd = sub.add_parser("read", help="lire un fichier pcap ou pcapng")
+        p.add_argument("--authorized", "--autorise", action="store_true", help="I confirm that I have the right to analyse this network")
+        p.add_argument("--interface", metavar="NAME", default="", help="network adapter to use")
+    rd = sub.add_parser("read", help="read a pcap or pcapng file")
     rd.add_argument("file")
     rd.add_argument("--filter", default="")
     args = ap.parse_args(argv)
     if WINDOW and not args.cmd and not hasattr(args, "demo") and not windows.is_admin() and windows.restart_as_admin():
         return 0
     try:
-        if args.cmd in ("scan", "capture") and not args.autorise:
+        if args.cmd in ("scan", "capture") and not args.authorized:
             ask_consent()
         return {"scan": scan, "capture": live, "read": read}.get(args.cmd, interface)(args)
     except (capture.CaptureError, FilterError, OSError, ValueError) as e:
-        print("Erreur : %s" % e, file=sys.stderr)
+        print("Error: %s" % e, file=sys.stderr)
         if WINDOW and args.cmd in (None, "interface"):
             windows.error_box(str(e))
         return 1
@@ -63,11 +63,11 @@ def ask_consent():
     if app.saved["consent"]:
         return
     if not sys.stdin or not sys.stdin.isatty():
-        raise ValueError("Confirmez que vous avez le droit d'analyser ce réseau : ajoutez --autorise.")
-    print("Utilisez Voisin Malin seulement sur un réseau qui vous appartient, ou avec l'accord écrit de son propriétaire.")
-    print("Les données restent sur ce PC. Pour trouver le nom des appareils, il interroge votre serveur DNS habituel.")
-    if input("Avez-vous ce droit ? (oui/non) ").strip().lower() not in ("o", "oui"):
-        raise ValueError("Analyse annulée.")
+        raise ValueError("Confirm that you have the right to analyse this network: add --authorized.")
+    print("Only use Voisin Malin on a network that you own, or with its owner's written permission.")
+    print("Your data stays on this PC. To find device names, it asks your usual DNS server.")
+    if input("Do you have this right? (yes/no) ").strip().lower() not in ("y", "yes"):
+        raise ValueError("Analysis cancelled.")
     app.consent()
 
 
@@ -88,7 +88,7 @@ def interface(args):
         if hasattr(args, "port"):
             raise
         server, alone = Server(app, 0), False    # 8765 déjà pris : port libre au hasard
-    print("Voisin Malin est ouvert ici : %s\nGardez cette fenêtre ouverte. Ctrl+C pour arrêter." % server.url, flush=True)
+    print("Voisin Malin is open here: %s\nKeep this window open. Press Ctrl+C to stop." % server.url, flush=True)
     if not getattr(args, "no_browser", False):
         if WINDOW:
             if alone:                            # sinon, l'exception sert peut-être à l'autre fenêtre
@@ -106,27 +106,27 @@ def interface(args):
 def scan(args):
     net = discover.network_info(args.interface)
     hosts, subnet = discover.targets(net["subnet"], net["ip"])
-    public = (discover.public_ip() or "indisponible") if args.public_ip else None
+    public = (discover.public_ip() or "unavailable") if args.public_ip else None
     found = discover.sweep(hosts)
     known = discover.names(list(found))
     found[net["ip"]], known[net["ip"]] = own_mac(net), socket.gethostname()
-    rows = [{"ip": ip, "nom": known.get(ip, "inconnu"), "mac": found[ip] or "inconnue",
-             "passerelle": net["gateway"] or "inconnue"}
+    rows = [{"ip": ip, "name": known.get(ip, "unknown"), "mac": found[ip] or "unknown",
+             "gateway": net["gateway"] or "unknown"}
             for ip in sorted(found, key=lambda x: tuple(map(int, x.split("."))))]
     if args.json:
-        head = {"ip_locale": net["ip"], "passerelle": net["gateway"], "reseau": subnet}
+        head = {"local_ip": net["ip"], "gateway": net["gateway"], "network": subnet}
         if public:
-            head["ip_publique"] = public
-        text = json.dumps(dict(head, total=len(rows), appareils=rows), ensure_ascii=False, indent=2)
+            head["public_ip"] = public
+        text = json.dumps(dict(head, total=len(rows), devices=rows), ensure_ascii=False, indent=2)
     else:
-        lines = ["IP publique  %s" % public] if public else []
-        lines += ["IP locale    %s" % net["ip"], "Passerelle   %s" % (net["gateway"] or "inconnue"),
-                  "Réseau       %s" % subnet, ""]
-        table = [("Adresse IP", "Nom", "Adresse MAC", "Passerelle")] + [
-            (r["ip"], r["nom"], r["mac"], r["passerelle"]) for r in rows]
+        lines = ["Public IP    %s" % public] if public else []
+        lines += ["Local IP     %s" % net["ip"], "Gateway      %s" % (net["gateway"] or "unknown"),
+                  "Network      %s" % subnet, ""]
+        table = [("IP address", "Name", "MAC address", "Gateway")] + [
+            (r["ip"], r["name"], r["mac"], r["gateway"]) for r in rows]
         wide = [max(len(r[i]) for r in table) for i in range(4)]
         lines += ["  ".join(c.ljust(w) for c, w in zip(r, wide)).rstrip() for r in table]
-        lines += ["", "Total : %d appareils" % len(rows)]
+        lines += ["", "Total: %d devices" % len(rows)]
         text = "\n".join(lines)
     print(text)
     if args.output:
@@ -159,8 +159,8 @@ def live(args):
                 continue
             if link == LINK_RAW and balance.one_way(got[1]) and not warned:
                 warned = True
-                print("Attention : seulement des paquets envoyés. Le pare-feu cache sans doute les paquets reçus. "
-                      "L'interface de Voisin Malin propose une exception temporaire.", file=sys.stderr, flush=True)
+                print("Warning: only sent packets. The firewall is probably hiding received packets. "
+                      "The Voisin Malin interface offers a temporary exception.", file=sys.stderr, flush=True)
             p = decode(got[1], link, got[0])
             if test(p):
                 n += 1
@@ -173,7 +173,7 @@ def live(args):
         close()
         if out:
             out.close()
-            print("%d paquets enregistrés dans %s" % (n, ", ".join(out.made)))
+            print("%d packets saved in %s" % (n, ", ".join(out.made)))
 
 
 def read(args):

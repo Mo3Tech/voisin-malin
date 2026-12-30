@@ -50,6 +50,9 @@ class App:
             got = json.loads(self.file.read_text("utf-8"))
             if isinstance(got.get("devices"), dict):
                 base.update(got)
+                for d in base["devices"].values():      # textes gardés par une version précédente
+                    for p in d.get("ports") or []:
+                        p.update(discover.port_text(p["port"]))
         except FileNotFoundError:
             pass
         except (OSError, ValueError, AttributeError):
@@ -72,7 +75,7 @@ class App:
                     f.write(body)
                 tmp.replace(self.file)
             except OSError as e:
-                self.scan_state["error"] = "Impossible d'enregistrer les appareils : %s" % e
+                self.scan_state["error"] = "Couldn't save the devices: %s" % e
 
     def consent(self):
         self.saved["consent"] = True
@@ -104,12 +107,12 @@ class App:
                 d = self.devices[key] = {"key": key, "mac": mac, "first": now, "name": "", "label": "",
                                          "trusted": not self.baseline, "ports": None}
                 if self.baseline:
-                    self.engine.alert(("nouveau", key), "moyen", "Nouvel appareil : %s" % (name or ip),
-                                      "Cet appareil n'avait jamais été vu sur ce réseau." +
-                                      (" Son adresse MAC est aléatoire : c'est souvent un téléphone déjà connu "
-                                       "qui a changé d'adresse." if discover.private_mac(mac) else ""),
-                                      "Si vous le reconnaissez, marquez-le comme connu. Sinon, changez le mot "
-                                      "de passe du Wi-Fi.", "%s, MAC %s" % (ip, mac or "inconnue"))
+                    self.engine.alert(("nouveau", key), "moyen", "New device: %s" % (name or ip),
+                                      "This device had never been seen on this network." +
+                                      (" Its MAC address is random: it is often a phone you already know "
+                                       "that changed its address." if discover.private_mac(mac) else ""),
+                                      "If you recognise it, mark it as known. If not, change the Wi-Fi "
+                                      "password.", "%s, MAC %s" % (ip, mac or "unknown"))
             d["ip"], d["last"] = ip, now
             if name:
                 d["name"] = name
@@ -156,7 +159,7 @@ class App:
         with self.lock:
             if self.scan_state["on"]:
                 return
-            self.scan_state.update(on=True, error="", text="Recherche des appareils", done=0, total=0)
+            self.scan_state.update(on=True, error="", text="Looking for devices", done=0, total=0)
         t = threading.Thread(target=self._scan, daemon=True)
         t.start()
         if wait:
@@ -178,7 +181,7 @@ class App:
                 return
             hosts, _ = discover.targets(self.net["subnet"], self.net["ip"])
             found = discover.sweep(hosts, lambda a, b: st.update(done=a, total=b))
-            st["text"] = "Recherche des noms"
+            st["text"] = "Looking up names"
             known = discover.names(list(found))
             self.seen(self.net["ip"], own_mac(self.net), socket.gethostname())
             for ip, hw in found.items():
@@ -205,7 +208,7 @@ class App:
         for p in found:
             if p["level"] == "grave":
                 self.engine.alert(("port", key, p["port"]), "grave",
-                                  "%s ouvert sur %s" % (p["service"], d["label"] or d["name"] or d["ip"]),
+                                  "%s open on %s" % (p["service"], d["label"] or d["name"] or d["ip"]),
                                   p["why"], p["todo"], "%s, port %d" % (d["ip"], p["port"]))
         self.save()
         return found
@@ -242,7 +245,7 @@ class App:
                         if link == LINK_RAW:
                             self.capture_state["one_way"] = balance.one_way(got[1])
             except OSError as e:
-                self.capture_state["error"] = "La capture s'est arrêtée : %s" % e
+                self.capture_state["error"] = "The capture stopped: %s" % e
             finally:
                 try:
                     close()
@@ -252,7 +255,7 @@ class App:
                 self.capture_state["on"] = self.capture_state["one_way"] = False
         threading.Thread(target=loop, daemon=True).start()
         if self.demo:
-            self.engine.learn_programs({("TCP", p): "navigateur" for p in range(49152, 65001)})
+            self.engine.learn_programs({("TCP", p): "browser" for p in range(49152, 65001)})
         else:
             threading.Thread(target=self._watch, args=(stop, link), daemon=True).start()
 
@@ -261,7 +264,7 @@ class App:
         arp, me, started = time.time(), self.net["ip"], time.time()
         while not stop.is_set():
             if time.time() - started > 5 and not discover.has_address(me):
-                self.capture_state["error"] = "La carte réseau a changé d'adresse. Relancez la capture."
+                self.capture_state["error"] = "The network adapter changed address. Start the capture again."
                 return self.end_capture()
             self.engine.need_program.clear()
             found = programs.owners()
@@ -277,7 +280,7 @@ class App:
 
     def allow_inbound(self):
         if not self.demo and not windows.allow_inbound():
-            raise capture.CaptureError("Windows a refusé l'exception. Le pare-feu est peut-être géré par une organisation.")
+            raise capture.CaptureError("Windows refused the exception. The firewall may be managed by an organisation.")
         self.inbound_allowed = True
 
     def end_capture(self):
@@ -290,7 +293,7 @@ class App:
         self.end_capture()
         packets = list(capture.read_file(data))
         if not packets:
-            raise capture.CaptureError("Ce fichier ne contient aucun paquet.")
+            raise capture.CaptureError("This file contains no packets.")
         deadline = time.time() + 3
         while self.capture_state["on"] and time.time() < deadline:
             time.sleep(0.05)
@@ -369,22 +372,22 @@ class App:
 def judge(gate, net, dns, connected=True, router_known=True):
     """D'où vient le problème ? L'ordre compte : du plus proche au plus loin."""
     if not connected:
-        return ("Cet ordinateur n'a pas d'adresse réseau. Le problème vient du PC : Wi-Fi coupé, câble débranché "
-                "ou carte désactivée.", "panne")
+        return ("This computer has no network address. The problem is on the PC: Wi-Fi off, cable unplugged "
+                "or adapter disabled.", "panne")
     if net is None and gate is None and not router_known:
-        return ("Ni le routeur ni Internet ne répondent. Ce routeur n'a jamais répondu à nos tests : la panne peut venir "
-                "de lui ou du fournisseur. Redémarrez d'abord le routeur.", "panne")
+        return ("Neither the router nor the Internet responds. This router never answered our tests, so the fault may be "
+                "the router or the provider. Restart the router first.", "panne")
     if net is None and gate is None:
-        return "Le routeur ne répond pas. Le problème est chez vous : Wi-Fi, câble ou routeur.", "panne"
+        return "The router isn't responding. The problem is on your side: Wi-Fi, cable or router.", "panne"
     if net is None:
-        return "Le routeur répond, mais pas Internet. Le problème vient du fournisseur ou du modem.", "panne"
+        return "The router responds, but the Internet doesn't. The problem is the provider or the modem.", "panne"
     if dns is None:
-        return "Internet répond, mais pas le serveur DNS. Les sites ne s'ouvriront pas par leur nom.", "panne"
+        return "The Internet responds, but the DNS server doesn't. Sites won't open by name.", "panne"
     if gate is not None and gate > 100:
-        return "Le routeur répond lentement. Regardez le Wi-Fi ou un appareil qui prend toute la bande.", "lent"
+        return "The router is slow to respond. Check the Wi-Fi, or a device using all the bandwidth.", "lent"
     if net > 250:
-        return "Internet répond lentement, alors que le réseau local va bien.", "lent"
-    return "Tout répond normalement.", "bon"
+        return "The Internet is slow to respond, but the local network is fine.", "lent"
+    return "Everything is responding normally.", "bon"
 
 
 def guess_kind(d, net):
@@ -392,25 +395,25 @@ def guess_kind(d, net):
     opened = {p["port"] for p in d["ports"] or []}
     name = (d["label"] or d["name"]).lower()
     if d["ip"] == net["gateway"]:
-        return "Routeur"
+        return "Router"
     if d["ip"] == net["ip"]:
-        return "Cet ordinateur"
+        return "This computer"
     if opened & {9100, 515, 631}:
-        return "Imprimante"
+        return "Printer"
     if 554 in opened:
-        return "Caméra"
+        return "Camera"
     if 88 in opened and 389 in opened:
-        return "Contrôleur de domaine"
+        return "Domain controller"
     if opened & {1433, 3306, 5432, 2049, 27017}:
-        return "Serveur"
+        return "Server"
     for words, kind in ((("iphone", "ipad", "android", "phone", "galaxy", "pixel"), "Mobile"),
-                        (("print", "imprim"), "Imprimante"), (("cam",), "Caméra"), (("nas", "serv"), "Serveur"),
-                        (("tv", "roku", "chromecast"), "Télévision")):
+                        (("print", "imprim"), "Printer"), (("cam",), "Camera"), (("nas", "serv"), "Server"),
+                        (("tv", "roku", "chromecast"), "TV")):
         if any(w in name for w in words):
             return kind
     if 135 in opened or 3389 in opened:
-        return "Ordinateur Windows"
-    return "Mobile ou machine virtuelle" if discover.private_mac(d["mac"]) and not opened else ""
+        return "Windows computer"
+    return "Mobile or virtual machine" if discover.private_mac(d["mac"]) and not opened else ""
 
 
 def main_host(packets):

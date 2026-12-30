@@ -35,11 +35,11 @@ def ico(sizes=(16, 24, 32, 48, 64, 128, 256)):
 
 VERSION = """VSVersionInfo(
   ffi=FixedFileInfo(filevers=%(n)r, prodvers=%(n)r, mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0),
-  kids=[StringFileInfo([StringTable('040c04b0', [
-      StringStruct('FileDescription', 'Voisin Malin, analyseur de réseau local'), StringStruct('ProductName', 'Voisin Malin'),
+  kids=[StringFileInfo([StringTable('040904b0', [
+      StringStruct('FileDescription', 'Voisin Malin, local network analyser'), StringStruct('ProductName', 'Voisin Malin'),
       StringStruct('FileVersion', '%(v)s'), StringStruct('ProductVersion', '%(v)s'),
-      StringStruct('LegalCopyright', 'Licence MIT, Moe (Mo3Tech)'), StringStruct('OriginalFilename', 'voisin-malin.exe')])]),
-    VarFileInfo([VarStruct('Translation', [0x040c, 1200])])])
+      StringStruct('LegalCopyright', 'MIT License, Moe (Mo3Tech)'), StringStruct('OriginalFilename', 'voisin-malin.exe')])]),
+    VarFileInfo([VarStruct('Translation', [0x0409, 1200])])])
 """
 
 if __name__ == "__main__":
@@ -56,4 +56,4 @@ if __name__ == "__main__":
                         "--add-data", "%s:voisin" % (root / "voisin" / "fabricants.xz"),
                         "--distpath", str(root / "dist"), "--workpath", str(tmp / "w"), "--specpath", str(tmp),
                         str(tmp / "lance.py")], check=True)
-    print("Créé :", root / "dist" / "voisin-malin.exe")
+    print("Created:", root / "dist" / "voisin-malin.exe")

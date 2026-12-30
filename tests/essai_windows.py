@@ -127,8 +127,8 @@ def visit(ip, times=1):
 
 
 try:
-    check("accord demandé avant toute analyse", "droit" in api("scan", {}).get("error", "") and
-          "droit" in api("capture", {"on": True}).get("error", ""))
+    check("accord demandé avant toute analyse", "right" in api("scan", {}).get("error", "") and
+          "right" in api("capture", {"on": True}).get("error", ""))
     api("consent", {})
     check("choix de la carte réseau", "error" not in api("interface", {"name": alias}), state()["net"])
 
@@ -143,7 +143,7 @@ try:
     check("appareils : nom de ce PC", me.get("name", "").lower() == os.environ["COMPUTERNAME"].lower(), me.get("name"))
     container("appareil", DEVICE)
     found = scan()
-    check("appareils : alerte pour un nouvel appareil", DEVICE in found and alert("Nouvel appareil"), alert("Nouvel appareil"))
+    check("appareils : alerte pour un nouvel appareil", DEVICE in found and alert("New device"), alert("New device"))
 
     # 2 et 3. Capture et programmes
     check("capture : démarre", "error" not in api("capture", {"on": True}))
@@ -200,8 +200,8 @@ try:
     sh("docker", "rm", "-f", "routeur")
     container("imposteur", ROUTER)                    # même adresse IP, autre carte : comme une fausse passerelle
     ps("Remove-NetNeighbor -IPAddress %s -Confirm:$false -ea 0" % ROUTER)
-    until(lambda: visit(ROUTER) or alert("passerelle a changé"), 40, 1)
-    a = alert("passerelle a changé")
+    until(lambda: visit(ROUTER) or alert("gateway's MAC address changed"), 40, 1)
+    a = alert("gateway's MAC address changed")
     check("fausse passerelle : alerte grave avec correction", a and a["level"] == "grave" and a["todo"], a)
     api("capture", {"on": False})
     until(lambda: not state()["capture"]["on"], 5)
@@ -212,13 +212,13 @@ try:
         got = until(lambda: word in state()["monitor"]["verdict"], seconds)
         return got, state()["monitor"]["verdict"]
     api("monitor", {"on": True})
-    check("diagnostic : tout va bien", *verdict("normalement"))
+    check("diagnostic : tout va bien", *verdict("normally"))
     block("voisin-dns", "protocol=UDP", "remoteport=53", "program=" + EXE)
-    check("diagnostic : panne du DNS", *verdict("serveur DNS"))
+    check("diagnostic : panne du DNS", *verdict("DNS server"))
     block("voisin-net", "remoteip=1.1.1.1,8.8.8.8", "program=" + EXE)
-    check("diagnostic : panne du fournisseur", *verdict("fournisseur"))
+    check("diagnostic : panne du fournisseur", *verdict("provider or the modem"))
     sh("docker", "rm", "-f", "imposteur")
-    check("diagnostic : panne du routeur", *verdict("Le routeur ne répond pas"))
+    check("diagnostic : panne du routeur", *verdict("The router isn't responding"))
     check("diagnostic : pannes notées", len(state()["monitor"]["outages"]) >= 1, state()["monitor"]["outages"])
     # Panne du PC : plus aucune route pendant quelques secondes, comme un câble débranché
     route = "$r = Get-NetRoute -DestinationPrefix 0.0.0.0/0 -ea 0; "
@@ -226,11 +226,11 @@ try:
                                       "ForEach-Object { New-NetRoute -DestinationPrefix 0.0.0.0/0 -InterfaceIndex $_.ifIndex "
                                       "-NextHop $_.NextHop -RouteMetric $_.RouteMetric -PolicyStore ActiveStore }" % ROUTER,))
     cut.start()
-    check("diagnostic : panne du PC", *verdict("vient du PC", 18))
+    check("diagnostic : panne du PC", *verdict("on the PC", 18))
     cut.join(60)                                      # la machine d'essai retrouve sa route
 
     # Rapports et données gardées
-    check("rapport HTML et CSV", b"Rapport" in api("report") and ROUTER.encode() in api("csv"))
+    check("rapport HTML et CSV", b"Network report" in api("report") and ROUTER.encode() in api("csv"))
     saved = json.loads((Path(env["VOISIN_DOSSIER"]) / "appareils.json").read_text("utf-8"))
     check("appareils gardés sur ce PC", saved["consent"] and len(saved["devices"]) >= 3, len(saved["devices"]))
 finally:

@@ -13,12 +13,12 @@ Check 'version' ((& $exe --version | Out-String) -match '\d+\.\d+\.\d+') (& $exe
 # Sans droits d'administrateur : un message clair, pas une erreur brute
 $out = "$env:PUBLIC\essai.txt"
 Copy-Item $exe "$env:PUBLIC\vm.exe"
-runas /trustlevel:0x20000 "cmd /c $env:PUBLIC\vm.exe capture --autorise --count 1 > $out 2>&1" | Out-Null
+runas /trustlevel:0x20000 "cmd /c $env:PUBLIC\vm.exe capture --authorized --count 1 > $out 2>&1" | Out-Null
 foreach ($i in 1..30) { Start-Sleep 1; if ((Test-Path $out) -and (Get-Item $out).Length -gt 20) { break } }
 $text = if (Test-Path $out) { Get-Content $out -Raw } else { '' }
-Check 'message clair sans droits' ($text -match "administrateur" -and $text -notmatch 'Traceback') $text
+Check 'message clair sans droits' ($text -match "administrator" -and $text -notmatch 'Traceback') $text
 $text = (& $exe scan 2>&1 | Out-String)
-Check 'accord demandé en ligne de commande' ($text -match '--autorise') $text.Trim()
+Check 'accord demandé en ligne de commande' ($text -match '--authorized') $text.Trim()
 
 # Au départ, la question du droit d'analyse assombrit le fond et rien n'est à vérifier :
 # le rouge se mesure seulement sur la démonstration.
