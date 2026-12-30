@@ -1,5 +1,7 @@
 **Download `voisin-malin.exe`, then double-click it.** Windows 10 or 11, no Python needed. The app's interface is in French.
 
+**New in this version:** a redesigned interface. A side menu, a clearer network map with one window per address, a filter for devices to check, alerts with the fix beside the problem, and a view of the path to the Internet that shows where it breaks.
+
 SHA-256 hash of `voisin-malin.exe`:
 
 ```

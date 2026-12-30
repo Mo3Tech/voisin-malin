@@ -9,7 +9,7 @@ It is a free, open source network sniffer for Windows. One file, no account, no 
 > [!NOTE]
 > **The app's interface is in French.** *Voisin malin* means "clever neighbour". This page gives the English meaning of each section.
 
-![The Réseau (Network) section: one tile per address, blue when the device is known, red when it needs a look](docs/reseau.jpg)
+![The Réseau (Network) section: one window per address, lit blue when the device is known, red when it needs a look](docs/reseau.jpg)
 
 <sub>Screenshots taken in the app's demo mode: the network shown is fictional.</sub>
 
@@ -47,7 +47,7 @@ To try it without touching a real network, open a terminal in the file's folder:
 
 ![The Alertes (Alerts) section](docs/alertes.jpg)
 
-The panels are glass, blue and red. Their transparency adjusts from 40 to 60%, and the dark theme follows the Windows setting.
+The map draws the network as a building: one window per address, lit when a device lives there. The panels are glass; their transparency adjusts from 40 to 60%, and the dark theme follows the Windows setting.
 
 ![The dark theme](docs/sombre.jpg)
 

@@ -78,26 +78,32 @@ const status = d => !d.trusted || (d.ports || []).some(p => p.level === "grave")
 const statusText = d => !d.trusted ? "Nouveau" : status(d) === "watch" ? "Port à risque" : d.online ? "Connu" : "Absent";
 const num = ip => ip.split(".").reduce((a, b) => a * 256 + +b, 0);
 const dotted = n => [24, 16, 8, 0].map(b => Math.floor(n / 2 ** b) % 256).join(".");
-let drawn = "";
+let drawn = "", only = "";
 
 function drawNetwork() {
-  const net = state.net, key = JSON.stringify([devices.map(d => [d.key, d.ip, title(d), d.kind, statusText(d), d.ports?.length]), chosen, net.subnet]);
+  const net = state.net, key = JSON.stringify([devices.map(d => [d.key, d.ip, title(d), d.kind, statusText(d), d.ports?.length]), chosen, only, net.subnet]);
   if (key === drawn) return;
   drawn = key;
   const by = new Map(devices.map(d => [d.ip, d])), focus = document.activeElement?.dataset?.ip;
   // Un grand réseau ne tient pas en 256 cases : on montre le bloc de cet ordinateur.
   const bits = Math.max(24, +net.subnet.split("/")[1]), count = 2 ** (32 - bits), base = Math.floor(num(net.ip) / count) * count;
   $("subnet").textContent = "Réseau " + net.subnet;
-  $("grid").replaceChildren(...Array.from({ length: count }, (_, i) => {
+  $("grid").replaceChildren(...Array.from({ length: count }, (_, i) => i).flatMap(i => {
     const ip = dotted(base + i), d = by.get(ip);
-    return d ? h("button", { class: status(d), "data-ip": ip, "aria-pressed": String(chosen === d.key), title: title(d) + ", " + ip, "aria-label": title(d) + ", " + ip + ", " + statusText(d), onclick: () => choose(d.key) }, (base + i) % 256) : h("span", { title: ip });
+    const floor = i % 16 ? [] : [h("small", { "aria-hidden": "true" }, (base + i) % 256)];
+    return floor.concat(d ? h("button", { class: status(d), "data-ip": ip, "aria-pressed": String(chosen === d.key), title: title(d) + ", " + ip, "aria-label": title(d) + ", " + ip + ", " + statusText(d), onclick: () => choose(d.key) }, (base + i) % 256) : h("span", { title: ip }));
   }));
   if (focus) $("grid").querySelector(`[data-ip="${focus}"]`)?.focus();
   $("device-title").textContent = devices.length === 1 ? "1 appareil" : devices.length + " appareils";
-  $("devices").tBodies[0].replaceChildren(...devices.map(d => h("tr", { tabindex: 0, "aria-selected": String(chosen === d.key), onclick: () => choose(d.key), onkeydown: e => e.key === "Enter" && choose(d.key) },
-    h("td", {}, title(d)), h("td", {}, d.ip), h("td", {}, h("span", { class: "tag " + status(d) }, statusText(d))), h("td", {}, d.kind), h("td", { class: "maker", title: d.maker }, d.maker),
+  const tally = kind => devices.filter(d => !kind || status(d) === kind).length, rows = devices.filter(d => !only || status(d) === only);
+  for (const b of $("pick").children) { b.setAttribute("aria-pressed", String(b.dataset.pick === only)); b.textContent = { "": "Tous", watch: "À vérifier", away: "Absents" }[b.dataset.pick] + " " + tally(b.dataset.pick); }
+  $("devices-empty").hidden = rows.length > 0;
+  $("devices-empty").textContent = devices.length ? "Aucun appareil dans cette liste." : "Aucun appareil pour l'instant. Lancez une analyse du réseau.";
+  $("devices").tBodies[0].replaceChildren(...rows.map(d => h("tr", { tabindex: 0, "aria-selected": String(chosen === d.key), onclick: () => choose(d.key), onkeydown: e => e.key === "Enter" && choose(d.key) },
+    h("td", {}, h("strong", {}, title(d))), h("td", {}, d.ip), h("td", {}, h("span", { class: "state " + status(d) }, statusText(d))), h("td", {}, d.kind), h("td", { class: "maker", title: d.maker }, d.maker),
     h("td", {}, d.ports ? d.ports.length : "Non testés"), h("td", {}, d.mac || "Inconnue"))));
 }
+$("pick").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { only = b.dataset.pick; drawNetwork(); } });
 function choose(key) { chosen = key; drawNetwork(); drawDevice(); }
 function drawDevice() {
   const d = devices.find(x => x.key === chosen), box = $("device");
@@ -107,8 +113,8 @@ function drawDevice() {
   const refresh = async () => { devices = await get("devices"); drawNetwork(); drawDevice(); };
   const testing = h("button", { type: "button", onclick: e => act(async () => { e.target.textContent = "Test en cours"; await call("ports", { key: d.key }); await refresh(); }, e.target).then(() => { if (e.target.isConnected) e.target.textContent = "Tester les ports"; }) }, "Tester les ports");
   box.replaceChildren(
-    h("div", { class: "head" }, h("h2", {}, title(d)), h("button", { onclick: () => choose(null) }, "Fermer")),
-    h("p", {}, [d.ip, d.mac && "MAC " + d.mac + (d.private ? " (aléatoire)" : ""), d.maker && "fabricant " + d.maker, "vu pour la première fois le " + date(d.first)].filter(Boolean).join(", ")),
+    h("div", { class: "head" }, h("h3", { class: "big" }, title(d), " ", h("span", { class: "state " + status(d) }, statusText(d))), h("button", { onclick: () => choose(null) }, "Fermer")),
+    h("dl", { class: "card" }, [["Adresse IP", d.ip], ["Adresse MAC", d.mac ? d.mac + (d.private ? " (aléatoire)" : "") : "Inconnue"], ["Fabricant", d.maker || "Inconnu"], ["Première apparition", date(d.first)]].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
     h("form", { onsubmit: e => { e.preventDefault(); act(async () => { await call("device", { key: d.key, label: name.value.trim() }); await refresh(); }); } },
       h("label", {}, "Nom", name), h("button", {}, "Enregistrer le nom"), testing,
       h("button", { type: "button", onclick: () => act(async () => { await call("device", { key: d.key, trusted: !d.trusted }); await refresh(); }) }, d.trusted ? "Marquer à vérifier" : "Marquer comme connu"),
@@ -195,7 +201,7 @@ async function openPacket(n) {
   paint(-1, 0);
   box.hidden = false;
   box.replaceChildren(
-    h("div", {}, h("div", { class: "head" }, h("h2", {}, "Paquet " + n), h("span", {}, p.stream && h("button", { onclick: () => act(() => openStream(n)) }, "Lire la conversation"), " ", h("button", { onclick: () => { box.hidden = true; } }, "Fermer"))),
+    h("div", {}, h("div", { class: "head" }, h("h3", {}, "Paquet " + n), h("span", {}, p.stream && h("button", { onclick: () => act(() => openStream(n)) }, "Lire la conversation"), " ", h("button", { onclick: () => { box.hidden = true; } }, "Fermer"))),
       p.layers.map(([name, fields], i) => h("details", { open: i >= p.layers.length - 2 }, h("summary", {}, name), h("dl", {}, fields.map(([k, v, o, c]) =>
         h("div", { tabindex: 0, onmouseenter: () => paint(o, c), onfocus: () => paint(o, c) }, h("dt", {}, k), h("dd", {}, v))))))), hex);
 }
@@ -256,18 +262,25 @@ function drawAlerts() {
   $("alert-count").textContent = list.length; $("alert-count").hidden = !list.length;
   if (key === alertsDrawn) return;
   alertsDrawn = key;
-  $("alerts").replaceChildren(...(list.length ? list.map(a => h("li", { class: "glass " + a.level }, h("h2", {}, a.title), h("p", {}, a.why), h("p", {}, h("strong", {}, "À faire : "), a.todo),
-    h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "vu " + a.count + " fois"].filter(Boolean).join(", ")))) : [h("li", { class: "glass" }, h("h2", {}, "Aucune alerte"), h("p", {}, "Analysez le réseau et lancez une capture pour que Voisin Malin cherche les problèmes. Il ne peut pas tout détecter."))]));
+  const bad = list.filter(a => a.level === "grave").length;
+  $("alert-note").textContent = list.length ? (bad ? bad + (bad > 1 ? " graves, à traiter en premier. " : " grave, à traiter en premier. ") : "") + "Chaque alerte donne la correction à faire." : "Rien à signaler pour l'instant.";
+  $("alerts").replaceChildren(...(list.length ? list.map(a => h("li", { class: "glass " + a.level },
+    h("div", {}, h("span", { class: "tag " + (a.level === "grave" ? "watch" : "") }, a.level === "grave" ? "Grave" : "À revoir"), h("h3", { class: "big" }, a.title), h("p", {}, a.why),
+      h("p", { class: "note" }, [a.evidence, date(a.last), a.count > 1 && "vu " + a.count + " fois"].filter(Boolean).join(", "))),
+    h("div", { class: "todo" }, h("strong", {}, "À faire"), h("p", {}, a.todo)))) : [h("li", { class: "glass calm" }, h("h3", { class: "big" }, "Aucune alerte"), h("p", {}, "Analysez le réseau et lancez une capture pour que Voisin Malin cherche les problèmes. Il ne peut pas tout détecter."))]));
 }
 function drawHealth() {
   const m = state.monitor, now = m.history.at(-1);
-  $("monitor").textContent = m.on ? "Arrêter la surveillance" : "Démarrer la surveillance";
+  $("monitor").textContent = m.on ? "Arrêter la surveillance" : "Démarrer la surveillance"; $("monitor").classList.toggle("on", m.on);
   $("verdict").classList.toggle("panne", m.level === "panne");
   $("verdict-text").textContent = m.verdict || (m.on ? "Première mesure en cours." : "La surveillance est arrêtée.");
+  const reply = i => !m.on || !now ? "" : now[i] == null ? "cut" : "ok";
+  const links = [["Cet ordinateur", state.net.ip, ""], ["Routeur", state.net.gateway || "Inconnu", reply(1)], ["Internet", "1.1.1.1 ou 8.8.8.8", reply(2)], ["Serveur DNS", (state.net.dns || [])[0] || "Inconnu", reply(3)]];
+  $("chain").replaceChildren(...links.map(([name, where, how]) => h("li", { class: how }, h("strong", {}, name), h("span", {}, where), how && h("span", { class: "state " + (how === "cut" ? "watch" : "known") }, how === "cut" ? "Ne répond pas" : "Répond"))));
   $("probes").replaceChildren(...["Routeur", "Internet", "Serveur DNS"].map((name, i) => {
     const vals = m.history.map(r => r[i + 1]), top = Math.max(1, ...vals.filter(v => v != null)), svg = s("svg", { preserveAspectRatio: "none", role: "img", "aria-label": "Délais de réponse, " + name });
     if (vals.length) bars(svg, vals.map(v => v == null ? [top, 0, "lost"] : [v, 0]), 6, top);
-    return h("div", { class: "glass probe" }, h("h2", {}, name), h("strong", {}, now ? ms(now[i + 1]) || "Sans réponse" : "Pas de mesure"), svg);
+    return h("div", { class: "glass probe" }, h("h3", {}, name), h("strong", {}, now ? ms(now[i + 1]) || "Sans réponse" : "Pas de mesure"), svg);
   }));
   $("outages").replaceChildren(...(m.outages.length ? m.outages.slice().reverse().map(o => h("li", {}, h("span", {}, o.cause), h("span", {}, date(o.start) + (o.end ? ", " + Math.max(1, Math.round((o.end - o.start) / 60)) + " min" : ", en cours")))) : [h("li", {}, "Aucune panne notée.")]));
 }
@@ -292,6 +305,7 @@ async function tick() {
     $("scan").disabled = sc.on; $("scan").textContent = sc.on ? "Analyse en cours" : "Analyser le réseau";
     $("scan-note").textContent = sc.error || (sc.on ? sc.text + (sc.total ? ", " + Math.round(sc.done / sc.total * 100) + " %" : "") : sc.last ? "Dernière analyse : " + date(sc.last) : "Lancez une analyse pour voir les appareils.");
     $("auto").checked = sc.auto;
+    $("live-capture").hidden = !state.capture.on; $("live-monitor").hidden = !state.monitor.on;
     drawAlerts();
     if (view === "reseau") { devices = await get("devices"); drawNetwork(); }
     if (view === "trafic") { drawTraffic(); if (following) await loadPackets(); }
