@@ -14,6 +14,13 @@ Get `voisin-malin.exe` below and double-click it. It needs no installation and n
 - **Alerts with the fix beside each problem.**
 - **A view of the path to the Internet** that shows which part stopped responding.
 
+### Fixed
+
+- Joining another network no longer reports all its devices as new. Each network keeps its own list of known devices.
+- The site name is found more often, even when a secure connection opens in two packets.
+- Monitoring keeps running when a network adapter disappears, and restarts at once when you ask.
+- A packet with an impossible date no longer prevents saving to pcap.
+
 ### If you used version 0.2.0
 
 Your device list is kept. In scripts, `--autorise` still works and is now called `--authorized`. The names in the `scan --json` output are now in English, such as `devices` instead of `appareils`.
@@ -32,6 +39,6 @@ The file is not signed, so Windows may show "Windows protected your PC". If the 
 
 ### Tested
 
-This exact file passed the automated tests on Windows Server 2022 and 2025. It has not yet been tested on a desktop PC with Windows 10 or 11, or with Npcap.
+This exact file passed the automated tests of every feature on Windows Server 2022. On Windows 11 (ARM edition, through emulation), its window, capture, filters, programs and health checks passed too. A build of the same code passed every test on Windows Server 2025. It has not yet been tested on Windows 10, on an ordinary Intel or AMD PC with Windows 11, or with Npcap.
 
 Only analyse a network that you own, or with its owner's written permission.
