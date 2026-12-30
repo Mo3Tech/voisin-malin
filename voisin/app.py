@@ -266,7 +266,7 @@ class App:
                 self.capture_state["on"] = self.capture_state["one_way"] = False
         threading.Thread(target=loop, daemon=True).start()
         if self.demo:
-            self.engine.learn_programs({("TCP", p): "browser" for p in range(49152, 65001)})
+            self.engine.learn_programs({("TCP", p): demo.PROGRAMS[p % len(demo.PROGRAMS)] for p in range(49152, 65001)})
         else:
             threading.Thread(target=self._watch, args=(stop, link), daemon=True).start()
 

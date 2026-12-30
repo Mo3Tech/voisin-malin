@@ -1,0 +1,11 @@
+name: Suggest an idea
+description: A question that Voisin Malin should answer about a network.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to know or do?
+      description: Describe the situation. It helps more than a list of buttons.
+    validations:
+      required: true

@@ -27,7 +27,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 def check(name, ok, detail=""):
     results.append(bool(ok))
-    print("%-5s %s  %s" % ("OK" if ok else "ECHEC", name, str(detail)[:300]), flush=True)
+    print("%-5s %s  %s" % ("OK" if ok else "FAIL", name, str(detail)[:300]), flush=True)
 
 
 edition = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_OperatingSystem).Caption"],

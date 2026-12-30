@@ -143,13 +143,15 @@ def live(net):
     return LINK_ETHERNET, read, lambda: None
 
 
+PROGRAMS = "browser.exe", "browser.exe", "mail.exe", "cloud-sync.exe", "updater.exe"
 _ticks = [0]
 
 
 def health():
+    """Une panne du fournisseur revient de temps en temps : la section Santé montre alors où le chemin casse."""
     _ticks[0] += 1
     n = _ticks[0]
-    return 2 + random.random() * 3, None if 30 <= n < 34 else 14 + random.random() * 9, 9 + random.random() * 6
+    return 2 + random.random() * 3, None if 30 <= n % 36 < 34 else 14 + random.random() * 9, 9 + random.random() * 6
 
 
 def fill(app):

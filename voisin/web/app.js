@@ -19,8 +19,8 @@ function s(tag, props) {
   return el;
 }
 const store = {
-  get(k) { try { return sessionStorage.getItem(k) || localStorage.getItem(k); } catch { return null; } },
-  set(k, v, keep) { try { (keep ? localStorage : sessionStorage).setItem(k, v); } catch { /* stockage bloqué */ } },
+  get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* stockage bloqué */ } },
 };
 if (location.hash.length > 1) { store.set("jeton", location.hash.slice(1)); history.replaceState(null, "", "/"); }
 const token = store.get("jeton") || "";
@@ -69,9 +69,6 @@ function show(name) {
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
 
-function setClarity(v) { document.documentElement.style.setProperty("--glass", v + "%"); $("clarity-out").textContent = v + "%"; }
-$("clarity").value = store.get("verre") || 50; setClarity($("clarity").value);
-$("clarity").addEventListener("input", e => { setClarity(e.target.value); store.set("verre", e.target.value, true); });
 
 // ---- Réseau ----
 const status = d => !d.trusted || (d.ports || []).some(p => p.level === "grave") ? "watch" : d.online ? "known" : "away";
