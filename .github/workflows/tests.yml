@@ -19,4 +19,6 @@ jobs:
           run-id: 52716054926
           github-token: ${{ github.token }}
       - shell: pwsh
-        run: ./look.ps1
+        run: Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
+      - shell: pwsh
+        run: ./tests/essai_exe.ps1
