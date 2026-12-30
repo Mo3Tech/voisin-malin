@@ -3,6 +3,14 @@ $ErrorActionPreference = 'Stop'
 $bad = 0
 function Check($name, $ok, $detail) { if ($ok) { "OK    $name  $detail" } else { "FAIL  $name  $detail"; $script:bad++ } }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Win {
+  public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+}
+'@
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null } catch { "INFO  screen: $_" }
 $exe = (Resolve-Path dist\voisin-malin.exe).Path
 $env:PATH = 'C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0'      # without Python
@@ -23,7 +31,6 @@ Check 'consent asked on the command line' ($text -match '--authorized') $text.Tr
 # At first launch, the consent question dims the background and nothing needs a check:
 # red is measured on the demo only.
 function Window($argsList, $image, $minRed) {
-  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1      # another window may cover the screen
   if ($argsList) { Start-Process $exe -ArgumentList $argsList } else { Start-Process $exe }
   $win = $null
   foreach ($i in 1..60) {
@@ -33,22 +40,22 @@ function Window($argsList, $image, $minRed) {
   }
   Check "window open ($image)" ($null -ne $win)
   Start-Sleep 5
-  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-  [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
-  $blue = 0; $red = 0; $all = 0; $sketch = @()
-  for ($y = 5; $y -lt $b.Height; $y += 10) { $line = ""; for ($x = 5; $x -lt $b.Width; $x += 10) {
-    $c = $img.GetPixel($x, $y)
-    $all++; $dot = if ($c.GetBrightness() -gt 0.5) { '.' } else { ':' }
-    if ($c.B -gt $c.R + 30 -and $c.B -gt 120) { $blue++; $dot = 'b' }
-    if ($c.R -gt $c.B + 40 -and $c.R -gt 150) { $red++; $dot = 'R' }
-    if ($x % 40 -eq 5) { $line += $dot }
-  }; if ($y % 40 -eq 5) { $sketch += $line } }
-  Check "interface on screen ($image)" ($blue / $all -gt 200 / 1296 -and $red / $all -ge $minRed / 1296) "$($b.Width) x $($b.Height), $blue blue dots, $red red"
-  if ($blue / $all -le 200 / 1296 -or $red / $all -lt $minRed / 1296) {
-    $sketch | ForEach-Object { "INFO  screen: $_" }
-    Get-Process | Where-Object MainWindowTitle | ForEach-Object { "INFO  window: $($_.ProcessName), $($_.MainWindowTitle)" }
+  # The picture of the app's own window: Windows 11 opens its Start menu or a setup screen over everything.
+  $img = New-Object System.Drawing.Bitmap 1, 1
+  if ($win) {
+    $r = New-Object Win+Rect
+    [Win]::GetWindowRect($win.MainWindowHandle, [ref]$r) | Out-Null
+    $img = New-Object System.Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+    $g = [System.Drawing.Graphics]::FromImage($img)
+    $dc = $g.GetHdc(); [Win]::PrintWindow($win.MainWindowHandle, $dc, 2) | Out-Null; $g.ReleaseHdc($dc)
   }
+  $blue = 0; $red = 0; $all = 0
+  for ($y = 2; $y -lt $img.Height; $y += 5) { for ($x = 2; $x -lt $img.Width; $x += 5) {
+    $c = $img.GetPixel($x, $y); $all++
+    if ($c.B -gt $c.R + 30 -and $c.B -gt 120) { $blue++ }
+    if ($c.R -gt 170 -and $c.G -lt 70 -and $c.B -lt 90) { $red++ }      # the red of badges and devices to check
+  } }
+  Check "interface drawn ($image)" ($all -and $blue / $all -gt 0.15 -and $red -ge $minRed) "$($img.Width) x $($img.Height), $blue blue dots of $all, $red red"
   $img.Save("$pwd\dist\$image.png")
   Check "app running ($image)" ($null -ne (Get-Process voisin-malin -ErrorAction SilentlyContinue))
   if ($win) { $win.CloseMainWindow() | Out-Null }
@@ -56,5 +63,5 @@ function Window($argsList, $image, $minRed) {
   Check "app stops with its window ($image)" ($null -eq (Get-Process voisin-malin -ErrorAction SilentlyContinue))
 }
 Window $null 'ecran-depart' 0
-Window '--demo' 'ecran-demo' 6
+Window '--demo' 'ecran-demo' 25
 exit $bad

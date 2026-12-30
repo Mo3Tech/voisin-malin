@@ -80,10 +80,6 @@ jobs:
         with:
           name: voisin-malin-windows-2022
           path: dist
-      # Cette image ouvre l'écran d'accueil « Microsoft account » par-dessus toutes les fenêtres.
-      - name: Fermer l'écran d'accueil de Windows
-        shell: pwsh
-        run: Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Double-clic, fenêtre et messages
         shell: pwsh
         run: ./tests/essai_exe.ps1
