@@ -1,12 +1,16 @@
 <h1><img src="docs/icone.png" width="32" height="32" alt=""> Voisin Malin</h1>
 
-**Voyez ce qui se passe sur votre réseau, expliqué en français simple.**
+**Votre réseau parle toute la journée. Voisin Malin vous dit qui parle, à qui, et ce qui cloche.**
 
-Voisin Malin est un sniffer réseau gratuit et open source pour Windows 10 et 11. Il trouve les appareils branchés chez vous, montre le trafic de votre ordinateur et vous dit quoi faire quand quelque chose cloche. Un seul fichier, aucun compte, aucune publicité.
+Une caméra que personne ne reconnaît. Un programme de votre PC qui parle à un site inconnu. Internet qui tombe, sans que l'on sache s'il faut appeler le fournisseur ou redémarrer le routeur. Voisin Malin répond à ces questions en français simple, avec la correction à faire.
+
+C'est un sniffer réseau libre et gratuit pour Windows. Un seul fichier, aucun compte, aucune publicité, et vos données restent sur votre PC.
 
 ![La section Réseau : une case par adresse, bleue si l'appareil est connu, rouge s'il est à vérifier](docs/reseau.jpg)
 
 <sub>Images prises dans l'application, en mode démo : le réseau montré est fictif.</sub>
+
+> **Version préliminaire.** Les fonctions sont essayées automatiquement sous Windows Server 2022 et 2025. Il reste à essayer un PC de bureau avec Windows 10 ou 11, et la capture avec Npcap. Voyez [ce qui est testé](#ce-qui-est-testé).
 
 ## Installer en 3 étapes
 
@@ -120,3 +124,7 @@ python build_exe.py                        créer dist/voisin-malin.exe, sous Wi
 [MIT](LICENSE). Le code a été écrit pour ce projet, à partir des normes publiques.
 
 Deux éléments viennent d'ailleurs : la liste des fabricants vient du registre public de l'IEEE, et `voisin-malin.exe` contient Python et le lanceur de PyInstaller, chacun sous sa propre licence libre.
+
+---
+
+**In English.** Voisin Malin ("clever neighbour") is a free, open source network sniffer for Windows with a French interface. It lists the devices on your network, captures traffic in both directions, names the program behind each connection, tells you where an outage comes from, and flags risky ports and a changed gateway. It is read-only, keeps its data on your PC and ships as a single unsigned `.exe`. Only analyse networks you own or have written permission to analyse.
