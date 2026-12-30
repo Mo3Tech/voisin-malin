@@ -121,7 +121,7 @@ def network_info(prefer=""):
             "ips6": []}
     try:
         (_windows_info if WINDOWS else _linux_info if sys.platform.startswith("linux") else _mac_info)(info)
-    except (OSError, ValueError, KeyError, IndexError):
+    except (OSError, ValueError, KeyError, IndexError, TypeError):      # TypeError : carte disparue entre deux questions
         pass
     info["subnet"] = str(ipaddress.ip_network("%s/%d" % (info["ip"], info["prefix"]), strict=False))
     return info
@@ -235,6 +235,11 @@ def send_arp(ip):
     if ctypes.windll.iphlpapi.SendARP(ctypes.c_uint32(dest), 0, buf, ctypes.byref(size)) == 0 and size.value >= 6:
         return fmt_mac(buf.raw[:6])
     return None
+
+
+def mac_of(ip):
+    """Adresse MAC d'un voisin, ou None."""
+    return send_arp(ip) if WINDOWS else arp_table().get(ip)
 
 
 def ping(ip, timeout=1.0):

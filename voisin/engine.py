@@ -4,7 +4,7 @@ import threading
 import time
 from collections import Counter, OrderedDict, defaultdict, deque
 
-from .packets import decode
+from .packets import decode, hello_part
 
 MAX_PACKETS, MAX_BYTES, MAX_FLOWS = 50_000, 256 << 20, 5_000
 HISTORY = 300  # secondes de graphique
@@ -18,7 +18,7 @@ def bounded(d, limit):
 
 class Flow:
     __slots__ = ("id", "a", "b", "proto", "transport", "host", "pa", "pb", "ba", "bb",
-                 "first", "last", "retrans", "rtt", "syn", "high", "closed", "program", "n")
+                 "first", "last", "retrans", "rtt", "syn", "high", "closed", "program", "n", "hello")
 
     def __init__(self, ident, p):
         self.id = ident
@@ -27,7 +27,7 @@ class Flow:
         self.pa = self.pb = self.ba = self.bb = self.retrans = 0
         self.first = self.last = p.ts
         self.rtt, self.syn, self.high, self.closed = None, None, {}, False
-        self.program, self.n = "", p.n
+        self.program, self.n, self.hello = "", p.n, None
 
     def view(self, names):
         return {"id": self.id, "a": self.a[0], "aport": self.a[1], "b": self.b[0], "bport": self.b[1],
@@ -146,6 +146,8 @@ class Engine:
         if p.flags & 5:
             f.closed = True
         size = p.payload[1] - p.payload[0]
+        if size and not f.host and ends[0] == f.a:
+            self._hello(f, p, size)
         if size:
             end, high = (p.seq + size) & 0xFFFFFFFF, f.high.get(ends[0])
             if high is None or 0 < ((end - high) & 0xFFFFFFFF) < 0x80000000:
@@ -153,6 +155,19 @@ class Engine:
             elif size > 1:               # un octet seul est un simple maintien de connexion
                 f.retrans += 1
                 p.meta["note"] = "retransmission"
+
+    def _hello(self, f, p, size):
+        """Le premier message TLS dépasse souvent un paquet : le nom du site est parfois dans le suivant."""
+        if f.hello and p.seq == f.hello[1]:
+            data = f.hello[0] + p.data
+        elif p.proto == "TLS" and p.info.startswith("Client Hello"):
+            data = p.data
+        else:
+            return
+        host, whole = hello_part(data)
+        if host:
+            f.host = p.meta["host"] = host
+        f.hello = None if host or whole or len(data) > 20_000 else (data, (p.seq + size) & 0xFFFFFFFF)
 
     # ---- alertes ----
     def alert(self, key, level, title, why, todo, evidence="", ts=None):

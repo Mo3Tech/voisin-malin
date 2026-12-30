@@ -31,7 +31,7 @@ class App:
         self.saved = self._load()
         self.devices = self.saved["devices"]            # clé : MAC, ou IP à défaut
         self.baseline = bool(self.devices)
-        self.net, self.prefer, self.from_file = {}, "", False
+        self.net, self.prefer, self.from_file, self.place = {}, "", False, ""
         self.capture_state = {"on": False, "source": "", "error": "", "since": None, "lost": 0, "one_way": False, "limit": ""}
         self.stop_capture, self.inbound_allowed = threading.Event(), False
         self.scan_state = {"on": False, "text": "", "done": 0, "total": 0, "last": None, "error": ""}
@@ -87,10 +87,18 @@ class App:
             self.net = discover.network_info(self.prefer)
             if any(old.get(k) != self.net[k] for k in ("iface", "subnet", "gateway")):
                 self.engine.forget_neighbors()         # autre réseau : la même IP y désigne un autre appareil
+                self._recognise_network()
         self.engine.local_ips = {self.net["ip"], *self.net.get("ips6", ())}
         self.engine.quiet_sources = set(self.engine.local_ips)
         self.engine.gateway = self.net["gateway"]
         return self.net
+
+    def _recognise_network(self):
+        """Sur un réseau jamais analysé, tout est nouveau : sa première analyse sert de référence, sans alerte."""
+        gateway = self.net["gateway"]
+        self.place = (discover.mac_of(gateway) if gateway else None) or self.net["subnet"]
+        places = self.saved.get("networks")            # absent d'un fichier de la version 0.2.0
+        self.baseline = self.place in (self.devices if places is None else places)
 
     # ---- appareils ----
     def seen(self, ip, mac, name=""):
@@ -190,6 +198,9 @@ class App:
                 else:
                     self.seen(ip, "", known.get(ip, ""))
             self.baseline = True
+            places = self.saved.setdefault("networks", [])
+            if self.place not in places:
+                places.append(self.place)
             self.save()
         except (ValueError, OSError) as e:
             st["error"] = str(e)
@@ -310,17 +321,20 @@ class App:
 
     # ---- santé de la connexion ----
     def start_monitor(self, every=5):
-        if self.monitor_state["on"]:
+        if self.monitor_state["on"] and not self.stop_monitor.is_set():
             return
         self.refresh_network()
         self.stop_monitor = stop = threading.Event()
         self.monitor_state["on"] = True
 
         def loop():
-            while not stop.is_set():
-                self.measure()
-                stop.wait(every)
-            self.monitor_state["on"] = False
+            try:
+                while not stop.is_set():
+                    self.measure()
+                    stop.wait(every)
+            finally:
+                if self.stop_monitor is stop:           # sinon, une autre surveillance a déjà pris la suite
+                    self.monitor_state["on"] = False
         threading.Thread(target=loop, daemon=True).start()
 
     def measure(self):

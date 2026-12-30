@@ -107,7 +107,7 @@ nav em { background: none; border: 1px solid currentColor; color: inherit; font-
 .grid { display: grid; grid-template-columns: 20px repeat(16, minmax(0, 1fr)); gap: 4px 3px; margin: 14px 0; padding: 14px 12px 14px 8px; border-radius: var(--r-box); background: var(--wall); color: #fff; }
 .grid small { font-size: 10px; align-self: center; text-align: right; padding-right: 3px; color: #a9b7ea; font-variant-numeric: tabular-nums; }
 .grid > span, .grid button { aspect-ratio: 5 / 6; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 5px; background: var(--dim); }
-.grid button { font-size: 9.5px; font-weight: 600; justify-content: center; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.grid button { font-size: 9px; font-weight: 600; justify-content: center; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -.07em; }
 .grid .known { background: var(--lit); box-shadow: 0 0 10px rgb(80 125 255 / .65); }
 .grid .watch { background: var(--warn); box-shadow: 0 0 10px rgb(255 70 95 / .7); }
 .grid .away { background: none; box-shadow: inset 0 0 0 1.5px #7f9fff; }
@@ -144,7 +144,7 @@ tr[aria-selected=true] .state::before { background: #fff; }
 
 #device { display: grid; gap: 16px; } #device .head { margin: 0; } #device h3 { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 #device form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-#device label { display: grid; gap: 2px; font-size: 14px; }
+#device label { display: grid; gap: 2px; font-size: 14px; } #device form input { width: 176px; }
 .card { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 20px; }
 .card dt { font-size: 13px; color: var(--soft); } .card dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 .facts li { padding: 9px 0; border-bottom: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: center; }
@@ -206,7 +206,7 @@ dialog::backdrop { background: rgb(5 10 40 / .5); }
 @media (max-width: 860px) {
   body { grid-template-columns: minmax(0, 1fr); }
   .bar { position: static; height: auto; margin: 14px 14px 0; padding: 12px; gap: 12px; }
-  nav { grid-template-columns: repeat(5, minmax(0, 1fr)); } nav button { position: relative; flex-direction: column; gap: 3px; padding: 6px 0; font-size: 11px; letter-spacing: -.01em; }
+  nav { grid-template-columns: repeat(5, minmax(0, 1fr)); } nav button { position: relative; flex-direction: column; gap: 3px; padding: 6px 0; font-size: 10.5px; letter-spacing: -.03em; }
   nav span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } nav b { position: absolute; top: 2px; right: 6px; padding: 0 5px; font-size: 12px; } nav em { display: none; }
   .clarity { margin: 0; grid-template-columns: auto 1fr; align-items: center; gap: 12px; } .clarity span { gap: 8px; }
   .page { padding: 14px; } .glass { padding: 14px; } .row, .split, .alerts li { grid-template-columns: minmax(0, 1fr); }

@@ -294,6 +294,6 @@ def write_pcap(packets):
     for p in packets:
         if p.link == link:
             sec = int(p.ts)
-            out.write(struct.pack("<IIII", sec, min(999999, int((p.ts - sec) * 1e6)), len(p.raw), p.length))
+            out.write(struct.pack("<IIII", sec & 0xFFFFFFFF, min(999999, int((p.ts - sec) * 1e6)), len(p.raw), p.length))
             out.write(p.raw)
     return out.getvalue()

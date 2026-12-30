@@ -319,6 +319,8 @@ def _tls(p, d, base):
         o += 2
         while o + 4 <= stop:
             ext, size = struct.unpack_from("!HH", d, o)
+            if o + 4 + size > len(d):        # la suite est dans le paquet suivant
+                break
             if client and ext == 0 and size > 5:
                 n, = struct.unpack_from("!H", d, o + 7)
                 p.meta["host"] = text(d[o + 9:o + 9 + n])
@@ -332,6 +334,16 @@ def _tls(p, d, base):
             p.info += ", " + p.meta["tls"]
     fields.append(("Version", TLS_VERSIONS.get(ver, "0x%04x" % ver), base + 1, 2))
     p.layer("TLS", *fields)
+
+
+def hello_part(data):
+    """Début d'un Client Hello : (site demandé, message complet ?)."""
+    p = Packet(data, 0)
+    try:
+        _tls(p, data, 0)
+    except (struct.error, IndexError, ValueError):
+        pass
+    return p.meta.get("host", ""), len(data) >= 5 + struct.unpack_from("!H", data, 3)[0]
 
 
 def _udp_app(p):

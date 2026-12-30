@@ -96,6 +96,10 @@ class Files(unittest.TestCase):
         self.assertEqual([x[1] for x in back], [p.raw for p in packets])
         self.assertAlmostEqual(back[0][0], 1000.25, places=5)
 
+    def test_absurd_date_is_still_saved(self):
+        p = decode(d.arp(1, d.MACS[ME], ME, GW), ts=1e18)
+        self.assertEqual(len(list(read_file(write_pcap([p])))), 1)
+
     def test_pcapng(self):
         raw = d.arp(1, d.MACS[ME], ME, GW)
 
@@ -226,6 +230,16 @@ class Extras(unittest.TestCase):
         e.neighbor("192.168.1.1", "00:00:5e:00:53:42")
         self.assertIn("192.168.1.66", list(e.alerts.values())[0]["evidence"])
 
+    def test_site_name_split_over_two_packets(self):
+        # Les navigateurs récents envoient un premier message plus grand qu'un paquet : le nom arrive parfois dans le second.
+        hello = d.client_hello("www.example.com")
+        for cut in (60, len(hello) - 8):
+            e = Engine()
+            e.add(1, d.tcp(ME, 5000, OUT, 443, data=hello[:cut], seq=100), 1)
+            self.assertEqual(e.list_flows()[0]["host"], "")          # jamais un nom coupé
+            e.add(2, d.tcp(ME, 5000, OUT, 443, data=hello[cut:], seq=100 + cut), 1)
+            self.assertEqual(e.list_flows()[0]["host"], "www.example.com")
+
     def test_shared_port_names_both_programs(self):
         from voisin.programs import share
         out = {}
@@ -287,6 +301,48 @@ class Application(unittest.TestCase):
         self.assertEqual(len(b.engine.alerts), 1)
         b.edit_device(x["key"], trusted=True)
         self.assertFalse(b.engine.alerts)
+
+    def test_another_network_has_its_own_baseline(self):
+        nets = {"home": dict(d.NET), "cafe": dict(d.NET, ip="10.0.0.5", subnet="10.0.0.0/24", gateway="10.0.0.1")}
+        macs = {"192.168.1.1": d.MACS[GW], "10.0.0.1": "00:00:5e:00:53:77"}
+        here, found = ["home"], {}
+
+        def scan(app, **devices):
+            found.clear()
+            found.update({ip.replace("_", ".").strip("n"): mac for ip, mac in devices.items()})
+            app.scan(wait=True)
+            self.assertEqual(app.scan_state["error"], "")
+            return [a["title"] for a in app.engine.alerts.values()]
+        with mock.patch("voisin.discover.network_info", side_effect=lambda p: dict(nets[here[0]])), \
+                mock.patch("voisin.discover.mac_of", side_effect=macs.get), \
+                mock.patch("voisin.discover.names", return_value={}), mock.patch("voisin.app.own_mac", return_value=""), \
+                mock.patch("voisin.discover.sweep", side_effect=lambda *a: dict(found)):
+            a = App(self.dir.name)
+            self.assertEqual(scan(a, n192_168_1_31="00:00:5e:00:53:31"), [])
+            here[0] = "cafe"                          # première visite : tout y est nouveau, donc rien à signaler
+            self.assertEqual(scan(a, n10_0_0_8="00:00:5e:00:53:08"), [])
+            self.assertEqual(scan(a, n10_0_0_9="00:00:5e:00:53:09"), ["New device: 10.0.0.9"])
+            here[0] = "home"
+            b = App(self.dir.name)                    # de retour, après un redémarrage
+            self.assertEqual(scan(b, n192_168_1_99="00:00:5e:00:53:99"), ["New device: 192.168.1.99"])
+
+    def test_adapter_that_vanishes_does_not_break_the_app(self):
+        from voisin import discover
+        gone = '{"iface":null,"prefix":null,"gateway":"","guid":"","mac":"","dns":[],"ips6":null}'
+        with mock.patch.object(discover, "WINDOWS", True), mock.patch.object(discover, "run", return_value=gone):
+            self.assertIn("subnet", discover.network_info())
+
+    def test_monitoring_restarts_at_once(self):
+        a, busy = self.app(), threading.Event()
+        with mock.patch.object(a, "measure", side_effect=lambda: busy.wait(0.5)):
+            a.start_monitor(every=0.05)
+            a.stop_monitor.set()
+            a.start_monitor(every=0.05)               # la dernière mesure de la première surveillance n'est pas finie
+            time.sleep(0.8)
+            self.assertTrue(a.monitor_state["on"])
+            a.stop_monitor.set()
+            time.sleep(0.8)
+            self.assertFalse(a.monitor_state["on"])
 
     def test_saved_ports_follow_the_current_wording(self):
         old = {"port": 23, "service": "Telnet", "level": "grave", "why": "Administration à distance", "todo": "Désactivez", "banner": "x"}
