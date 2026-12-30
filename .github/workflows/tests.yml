@@ -65,10 +65,37 @@ jobs:
           name: voisin-malin-${{ matrix.os }}
           path: dist/
 
+  # L'exécutable x64 validé ci-dessus, sur un Windows 11 de bureau. Cette machine a un processeur ARM et émule le x64.
+  windows-11:
+    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/essai/') }}
+    needs: exe
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: voisin-malin-windows-2022
+          path: dist
+      - name: Double-clic, fenêtre et messages
+        shell: pwsh
+        run: ./tests/essai_exe.ps1
+      - name: Capture, programmes, filtres et diagnostic
+        if: always()
+        run: python tests/desktop_test.py dist/voisin-malin.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ecrans-windows-11
+          path: dist/*.png
+
   # Une nouvelle version fusionnée dans main publie l'exécutable que les essais viennent de valider.
   publier:
     if: github.ref == 'refs/heads/main'
-    needs: [tests, exe]
+    needs: [tests, exe, windows-11]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -95,4 +122,4 @@ jobs:
           print(notes.replace("@@EMPREINTE@@", empreinte))
           FIN
           gh release create "v$VERSION" voisin-malin.exe voisin-malin.zip SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Voisin Malin $VERSION" --notes-file notes.md --prerelease
+            --target "$GITHUB_SHA" --title "Voisin Malin $VERSION" --notes-file notes.md --latest

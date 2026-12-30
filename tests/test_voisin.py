@@ -44,7 +44,7 @@ class Decoding(unittest.TestCase):
         self.assertNotIn("c2VjcmV0", str(p.layers))
 
     def test_ftp_password_is_masked(self):
-        self.assertEqual(decode(d.tcp(ME, 5000, OUT, 21, data=b"PASS secret\r\n")).info, "PASS [masqué]")
+        self.assertEqual(decode(d.tcp(ME, 5000, OUT, 21, data=b"PASS secret\r\n")).info, "PASS [hidden]")
 
     def test_ipv6_with_extension(self):
         body = struct.pack("!HHHH", 5000, 53, 8 + 33, 0) + d.dns("www.example.com")
@@ -76,7 +76,8 @@ class Filters(unittest.TestCase):
 
     def test_matches(self):
         for text in ("", "tls", "tcp", "ip == 192.168.1.0/24", "port == 443 et taille > 50", "non dns",
-                     "(dns ou tls) and src=192.168.1.20", 'host contient "example"', '"client hello"',
+                     "(dns ou tls) and src=192.168.1.20", "(dns or tls) and not arp", 'host contains "example"',
+                     'host contient "example"', '"client hello"',
                      "ip != 10.0.0.1", "mac == " + d.MACS[ME].replace(":", "-")):
             self.check(text, True)
         for text in ("dns", "port != 443", "ip == 10.0.0.0/8", "non (tls ou dns)"):
@@ -94,6 +95,10 @@ class Files(unittest.TestCase):
         back = list(read_file(write_pcap(packets)))
         self.assertEqual([x[1] for x in back], [p.raw for p in packets])
         self.assertAlmostEqual(back[0][0], 1000.25, places=5)
+
+    def test_absurd_date_is_still_saved(self):
+        p = decode(d.arp(1, d.MACS[ME], ME, GW), ts=1e18)
+        self.assertEqual(len(list(read_file(write_pcap([p])))), 1)
 
     def test_pcapng(self):
         raw = d.arp(1, d.MACS[ME], ME, GW)
@@ -145,11 +150,11 @@ class Memory(unittest.TestCase):
 
     def test_gateway_change(self):
         self.feed(d.arp(2, d.MACS[GW], GW, ME), d.arp(2, "02:00:00:00:00:66", GW, ME))
-        self.assertIn("La passerelle a changé d'adresse MAC", self.titles())
+        self.assertIn("The gateway's MAC address changed", self.titles())
 
     def test_port_scan(self):
         self.feed(*[d.tcp("192.168.1.77", 4000, ME, port, 2) for port in range(1, 30)])
-        self.assertTrue(any("teste les ports" in t for t in self.titles()))
+        self.assertTrue(any("is testing the ports" in t for t in self.titles()))
 
     def test_normal_traffic_has_no_scan_alert(self):
         self.feed(*[d.tcp(ME, 4000 + i, OUT, 443, 2) for i in range(60)])
@@ -157,7 +162,7 @@ class Memory(unittest.TestCase):
 
     def test_second_dhcp_server(self):
         self.feed(*[d.udp(s, 67, ME, 68, d.dhcp(5, s, d.MACS[ME], ME)) for s in (GW, "192.168.1.66")])
-        self.assertIn("Plusieurs serveurs DHCP répondent", self.titles())
+        self.assertIn("Several DHCP servers are answering", self.titles())
 
     def test_packet_lookup_after_eviction(self):
         from voisin import engine
@@ -190,7 +195,7 @@ class Extras(unittest.TestCase):
         e.add(2, d.udp(ME, 5001, GW, 53, d.dns("a.example")), 1)
         e.add(2.03, d.udp(GW, 53, ME, 5001, d.dns("a.example", code=3)), 1)
         s = e.summary()
-        self.assertEqual(s["diag"], {"connexion refusée": 1, "échec DNS": 1})
+        self.assertEqual(s["diag"], {"connection refused": 1, "DNS failure": 1})
         self.assertAlmostEqual(s["dns_ms"], 30, places=1)
 
     def test_program_found_after_the_last_packet(self):
@@ -225,12 +230,22 @@ class Extras(unittest.TestCase):
         e.neighbor("192.168.1.1", "00:00:5e:00:53:42")
         self.assertIn("192.168.1.66", list(e.alerts.values())[0]["evidence"])
 
+    def test_site_name_split_over_two_packets(self):
+        # Les navigateurs récents envoient un premier message plus grand qu'un paquet : le nom arrive parfois dans le second.
+        hello = d.client_hello("www.example.com")
+        for cut in (60, len(hello) - 8):
+            e = Engine()
+            e.add(1, d.tcp(ME, 5000, OUT, 443, data=hello[:cut], seq=100), 1)
+            self.assertEqual(e.list_flows()[0]["host"], "")          # jamais un nom coupé
+            e.add(2, d.tcp(ME, 5000, OUT, 443, data=hello[cut:], seq=100 + cut), 1)
+            self.assertEqual(e.list_flows()[0]["host"], "www.example.com")
+
     def test_shared_port_names_both_programs(self):
         from voisin.programs import share
         out = {}
         for name in ("a.exe", "b.exe", "a.exe"):
             share(out, ("UDP", 5353), name)
-        self.assertEqual(out, {("UDP", 5353): "a.exe ou b.exe"})
+        self.assertEqual(out, {("UDP", 5353): "a.exe or b.exe"})
 
     def test_programs_are_read_quickly(self):
         # Réel : la liste du système donne le programme d'une connexion, assez vite pour voir les plus courtes.
@@ -287,6 +302,58 @@ class Application(unittest.TestCase):
         b.edit_device(x["key"], trusted=True)
         self.assertFalse(b.engine.alerts)
 
+    def test_another_network_has_its_own_baseline(self):
+        nets = {"home": dict(d.NET), "cafe": dict(d.NET, ip="10.0.0.5", subnet="10.0.0.0/24", gateway="10.0.0.1")}
+        macs = {"192.168.1.1": d.MACS[GW], "10.0.0.1": "00:00:5e:00:53:77"}
+        here, found = ["home"], {}
+
+        def scan(app, **devices):
+            found.clear()
+            found.update({ip.replace("_", ".").strip("n"): mac for ip, mac in devices.items()})
+            app.scan(wait=True)
+            self.assertEqual(app.scan_state["error"], "")
+            return [a["title"] for a in app.engine.alerts.values()]
+        with mock.patch("voisin.discover.network_info", side_effect=lambda p: dict(nets[here[0]])), \
+                mock.patch("voisin.discover.mac_of", side_effect=macs.get), \
+                mock.patch("voisin.discover.names", return_value={}), mock.patch("voisin.app.own_mac", return_value=""), \
+                mock.patch("voisin.discover.sweep", side_effect=lambda *a: dict(found)):
+            a = App(self.dir.name)
+            self.assertEqual(scan(a, n192_168_1_31="00:00:5e:00:53:31"), [])
+            here[0] = "cafe"                          # première visite : tout y est nouveau, donc rien à signaler
+            self.assertEqual(scan(a, n10_0_0_8="00:00:5e:00:53:08"), [])
+            self.assertEqual(scan(a, n10_0_0_9="00:00:5e:00:53:09"), ["New device: 10.0.0.9"])
+            here[0] = "home"
+            b = App(self.dir.name)                    # de retour, après un redémarrage
+            self.assertEqual(scan(b, n192_168_1_99="00:00:5e:00:53:99"), ["New device: 192.168.1.99"])
+
+    def test_adapter_that_vanishes_does_not_break_the_app(self):
+        from voisin import discover
+        gone = '{"iface":null,"prefix":null,"gateway":"","guid":"","mac":"","dns":[],"ips6":null}'
+        with mock.patch.object(discover, "WINDOWS", True), mock.patch.object(discover, "run", return_value=gone):
+            self.assertIn("subnet", discover.network_info())
+
+    def test_monitoring_restarts_at_once(self):
+        a, busy = self.app(), threading.Event()
+        with mock.patch.object(a, "measure", side_effect=lambda: busy.wait(0.5)):
+            a.start_monitor(every=0.05)
+            a.stop_monitor.set()
+            a.start_monitor(every=0.05)               # la dernière mesure de la première surveillance n'est pas finie
+            time.sleep(0.8)
+            self.assertTrue(a.monitor_state["on"])
+            a.stop_monitor.set()
+            time.sleep(0.8)
+            self.assertFalse(a.monitor_state["on"])
+
+    def test_saved_ports_follow_the_current_wording(self):
+        old = {"port": 23, "service": "Telnet", "level": "grave", "why": "Administration à distance", "todo": "Désactivez", "banner": "x"}
+        path = os.path.join(self.dir.name, "appareils.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"consent": True, "devices": {"k": {"key": "k", "ports": [old]}, "n": {"key": "n", "ports": None}}}, f)
+        got = self.app().devices
+        self.assertEqual((got["k"]["ports"][0]["why"], got["k"]["ports"][0]["banner"]),
+                         ("Remote administration without encryption.", "x"))
+        self.assertIsNone(got["n"]["ports"])
+
     def test_damaged_file_is_kept_aside(self):
         path = os.path.join(self.dir.name, "appareils.json")
         with open(path, "w") as f:
@@ -295,11 +362,11 @@ class Application(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.dir.name, "appareils.abime")))
 
     def test_verdicts(self):
-        self.assertIn("chez vous", judge(None, None, None)[0])
-        self.assertIn("fournisseur", judge(2, None, None)[0])
+        self.assertIn("your side", judge(None, None, None)[0])
+        self.assertIn("provider", judge(2, None, None)[0])
         self.assertIn("DNS", judge(2, 20, None)[0])
         self.assertEqual(judge(None, 20, 9)[1], "bon")
-        self.assertIn("vient du PC", judge(None, None, None, False)[0])
+        self.assertIn("on the PC", judge(None, None, None, False)[0])
 
     def test_maker(self):
         from voisin.discover import maker
@@ -312,7 +379,7 @@ class Application(unittest.TestCase):
                 targets(ip + "/16", ip)
 
     def test_silent_router_is_not_blamed(self):
-        self.assertIn("fournisseur", judge(None, None, None, router_known=False)[0])
+        self.assertIn("provider", judge(None, None, None, router_known=False)[0])
 
     def test_diagnosis_follows_the_network(self):
         a = App(self.dir.name)

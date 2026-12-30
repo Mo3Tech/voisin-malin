@@ -75,26 +75,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_any(self, method):
         if self.headers.get("Host") not in self.server.hosts:
-            return self.fail(403, "Hôte refusé.")
+            return self.fail(403, "Host refused.")
         url = urlsplit(self.path)
         if method == "GET" and url.path in STATIC:
             name, kind = STATIC[url.path]
             return self.reply(200, pkgutil.get_data("voisin", "web/" + name), kind)
         sent = self.headers.get("X-Jeton", "").encode("utf-8", "replace")
         if not hmac.compare_digest(sent, self.server.token.encode()):
-            return self.fail(401, "Jeton absent ou périmé. Rouvrez l'adresse affichée dans le terminal.")
+            return self.fail(401, "Missing or expired token. Reopen the address shown in the terminal.")
         self.server.requests += 1
         self.server.window_closed = url.path == "/api/bye"
         action = getattr(self, "%s_%s" % (method.lower(), url.path.rpartition("/")[2]), None)
         if not url.path.startswith("/api/") or action is None:
-            return self.fail(404, "Adresse inconnue.")
+            return self.fail(404, "Unknown address.")
         self.q = {k: v[0] for k, v in parse_qs(url.query).items()}
         try:
             action(self.server.app)
         except (CaptureError, FilterError) as e:
             self.fail(400, str(e))
         except (KeyError, ValueError, TypeError, IndexError):
-            self.fail(400, "Demande invalide.")
+            self.fail(400, "Invalid request.")
 
     def do_GET(self):
         self.handle_any("GET")
@@ -105,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
     def body(self, limit=1 << 16):
         size = int(self.headers.get("Content-Length", 0))
         if not 0 <= size <= limit:
-            raise CaptureError("Fichier trop gros (300 Mo au maximum).")
+            raise CaptureError("File too large (300 MB at most).")
         return self.rfile.read(size)
 
     def json(self):
@@ -138,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
     def get_packet(self, app):
         p = app.engine.get(int(self.q["n"]))
         if not p:
-            return self.fail(404, "Ce paquet n'est plus en mémoire.")
+            return self.fail(404, "This packet is no longer in memory.")
         full = decode(p.raw, p.link, p.ts, p.length)
         self.reply(200, {"n": p.n, "ts": p.ts, "length": p.length, "hex": p.raw.hex(),
                          "stream": p.sport is not None,
@@ -168,21 +168,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_interface(self, app):
         if app.capture_state["on"]:
-            raise CaptureError("Arrêtez la capture avant de changer de carte.")
+            raise CaptureError("Stop the capture before changing adapter.")
         app.prefer = str(self.json()["name"])
         app.refresh_network()
         self.reply(200, {})
 
     def get_csv(self, app):
-        self.reply(200, report.devices_csv(app.list_devices()), "text/csv", "appareils.csv")
+        self.reply(200, report.devices_csv(app.list_devices()), "text/csv", "devices.csv")
 
     def get_report(self, app):
-        self.reply(200, report.html_report(app), "text/html", "rapport-%s.html" % time.strftime("%Y-%m-%d"))
+        self.reply(200, report.html_report(app), "text/html", "report-%s.html" % time.strftime("%Y-%m-%d"))
 
     # ---- actions ----
     def need_consent(self, app):
         if not app.saved["consent"]:
-            raise CaptureError("Confirmez d'abord que vous avez le droit d'analyser ce réseau.")
+            raise CaptureError("First confirm that you have the right to analyse this network.")
 
     def post_consent(self, app):
         app.consent()
@@ -228,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {})
 
     def post_open(self, app):
-        app.open_file(self.body(MAX_UPLOAD), self.q.get("nom", "fichier")[:120])
+        app.open_file(self.body(MAX_UPLOAD), self.q.get("nom", "file")[:120])
         self.reply(200, {})
 
     def post_monitor(self, app):

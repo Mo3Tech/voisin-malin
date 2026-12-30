@@ -1,131 +1,234 @@
-<h1><img src="docs/icone.png" width="32" height="32" alt=""> Voisin Malin</h1>
+<div align="center">
 
-**Your network talks all day. Voisin Malin tells you who is talking, to whom, and what looks wrong.**
+<img src="docs/icon.png" width="96" height="96" alt="">
 
-A camera nobody recognises. A program on your PC talking to a site you don't know. The Internet goes down, and you can't tell whether to call your provider or restart the router. Voisin Malin answers these questions in plain language, with the fix to apply.
+# Voisin Malin
 
-It is a free, open source network sniffer for Windows. One file, no account, no ads, and your data stays on your PC.
+**Know your network. See every device, every connection, and where the problem is.**
 
-> [!NOTE]
-> **The app's interface is in French.** *Voisin malin* means "clever neighbour". This page gives the English meaning of each section.
+A free, open source network sniffer for Windows, explained in plain language.
 
-![The Réseau (Network) section: one tile per address, blue when the device is known, red when it needs a look](docs/reseau.jpg)
+[![Tests](https://github.com/Mo3Tech/voisin-malin/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mo3Tech/voisin-malin/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/Mo3Tech/voisin-malin?label=release&color=1746d1)](https://github.com/Mo3Tech/voisin-malin/releases/latest)
+[![MIT License](https://img.shields.io/badge/license-MIT-1746d1)](LICENSE)
 
-<sub>Screenshots taken in the app's demo mode: the network shown is fictional.</sub>
+<a href="https://github.com/Mo3Tech/voisin-malin/releases/latest/download/voisin-malin.exe"><img src="docs/download.png" width="280" alt="Download for Windows"></a>
 
-> **Preview release.** The features are tested automatically on Windows Server 2022 and 2025. A desktop PC with Windows 10 or 11, and capture with Npcap, still have to be tested. See [what is tested](#what-is-tested).
+One file. No installation, no account, no ads.
 
-## Install in 3 steps
+[Features](#features) · [Get started](#get-started) · [How it works](#how-it-works) · [Privacy](#privacy-and-security) · [Tests](#tested-on-windows) · [FAQ](#faq)
 
-1. Download `voisin-malin.exe` from the [releases](../../releases).
-2. Double-click it. You don't need Python.
-3. Answer **Yes** when Windows asks for administrator rights: capture needs them.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/network-dark.webp">
+  <img src="docs/network-light.webp" alt="The Network section. Each address is a window: blue for a known device, red for one to check. A camera is selected, with its open Telnet port and the fix.">
+</picture>
 
-> [!NOTE]
-> Windows may show "Windows protected your PC", because the file is not signed. First compare its hash with the one in the release: `Get-FileHash voisin-malin.exe`. If they match, choose **More info**, then **Run anyway**.
+<sub>Screenshots taken in demo mode, on a fictional network. <em>Voisin malin</em> is French for “clever neighbour”.</sub>
 
-To try it without touching a real network, open a terminal in the file's folder:
+</div>
 
-```
+## What it answers
+
+| You wonder | Voisin Malin shows |
+|---|---|
+| **Who is on my network?** | Every device it finds, with its name, manufacturer, addresses and first appearance. It alerts you when a new one shows up. |
+| **What is my PC sending, and to whom?** | Each packet and conversation live, with the site and the program behind it. |
+| **Is something risky?** | Open ports, passwords sent in clear text, a gateway that changes identity. Each alert comes with its fix. |
+| **Why is the Internet down?** | Which link broke: your PC, the router, DNS or the provider. |
+
+## Features
+
+### See who is there
+
+The map in the picture above has one window per address. Blue is known, red deserves a look. Select a device to name it, mark it as known or test 37 well-known ports. Export the list to CSV, or create a report.
+
+### Find the program behind a connection
+
+Search by site, address or program. Select a conversation to open its packets.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/conversations-dark.webp">
+  <img src="docs/conversations-light.webp" alt="The Conversations section: a table with the addresses, site, program, protocol and data sent and received for each connection.">
+</picture>
+
+### Watch the traffic live
+
+Throughput, protocols, top talkers and every packet, down to its bytes. Filter by address, port or protocol. Open pcap and pcapng files, and save to pcap for Wireshark.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/traffic-dark.webp">
+  <img src="docs/traffic-light.webp" alt="The Traffic section: a throughput chart, then protocols, top talkers and network diagnostics.">
+</picture>
+
+### Fix what looks wrong
+
+The problem is on the left and what to do is on the right.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/alerts-dark.webp">
+  <img src="docs/alerts-light.webp" alt="The Alerts section: an unencrypted sign-in, an open Telnet port and a port scan, each with the action to take.">
+</picture>
+
+### Know whom to call when the Internet is down
+
+Voisin Malin tests the path from your PC to the Internet every 5 seconds, names the part that stopped responding and keeps a list of outages.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/health-dark.webp">
+  <img src="docs/health-light.webp" alt="The Health section during an outage: the router responds, the Internet doesn't, so the problem is the provider or the modem.">
+</picture>
+
+## Get started
+
+1. **[Download voisin-malin.exe](https://github.com/Mo3Tech/voisin-malin/releases/latest/download/voisin-malin.exe).** You don't need Python.
+2. **Double-click it**, then answer **Yes** when Windows asks for administrator rights. Capture needs them.
+3. **Confirm** that you have the right to analyse this network, then select **Scan the network**.
+
+Just looking? This opens a fictional network and touches nothing on yours:
+
+```powershell
 .\voisin-malin.exe --demo
 ```
 
+> [!NOTE]
+> The file is not signed, so Windows may show "Windows protected your PC". Before you run it, [check that it is the original file](#windows-says-it-protected-my-pc-is-the-file-safe).
+
 > [!WARNING]
-> Only analyse a network that you own, or with its owner's written permission. Don't use Voisin Malin on an employer's or a client's network without authorisation.
+> Only analyse a network that you own, or with its owner's written permission. This includes the networks of your employer and your clients.
 
-## What it does
+## Filters
 
-| Section in the app | What you see |
+Type a protocol, or compare a field. Combine with `and`, `or`, `not` and parentheses.
+
+| Filter | Shows |
 |---|---|
-| **Réseau** (Network) | Every device found, with its name, IP, MAC address, manufacturer and first appearance. An alert flags each new device. One click tests 37 well-known ports. |
-| **Trafic** (Traffic) | Packets sent and received, live. Filters by address, port and protocol. Save and open pcap and pcapng files. |
-| **Conversations** | Who talks to whom, and which program on your computer is behind each connection. |
-| **Alertes** (Alerts) | A risky port, a gateway that changes identity, a password sent in clear text. Each alert gives its severity and the fix to apply. |
-| **Santé** (Health) | When the Internet goes down, where the fault is: your PC, the router, DNS or the provider. |
+| `dns` | DNS queries and replies |
+| `ip == 192.168.1.20 and port == 443` | One device, HTTPS only |
+| `ip == 192.168.1.0/24` | A whole address range |
+| `host contains example` | Sites whose name contains "example" |
+| `not (arp or mdns)` | Everything except network chatter |
 
-![The Trafic (Traffic) section](docs/trafic.jpg)
+## Command line
 
-![The Alertes (Alerts) section](docs/alertes.jpg)
+The same file also works in a terminal and in scripts.
 
-The panels are glass, blue and red. Their transparency adjusts from 40 to 60%, and the dark theme follows the Windows setting.
-
-![The dark theme](docs/sombre.jpg)
-
-### Filter examples
-
-Filters accept English and French keywords.
-
-```
-dns
-ip == 192.168.1.20 and port == 443
-not (arp or mdns)
-host contains example
+```powershell
+.\voisin-malin.exe scan                                  # list the devices
+.\voisin-malin.exe scan --json --output devices.json     # the same, for a script
+.\voisin-malin.exe capture --filter "dns" --write day.pcap --rotate 100 --keep 10
+.\voisin-malin.exe read day.pcap --filter "tls"
 ```
 
-## What is tested
+`scan` and `capture` ask for your consent the first time. In a script, add `--authorized` to confirm that you have the right to analyse the network. `--help` lists every option.
 
-Each feature is tested automatically in `voisin-malin.exe`, on Windows Server 2022 and 2025, on a small isolated network created for the test. You can read the test in [essai_windows.py](tests/essai_windows.py).
+## How it works
+
+```mermaid
+flowchart LR
+    devices(["Devices on<br>your network"]) -- "ARP and names" --> app
+    card(["Your PC's<br>network adapter"]) -- "packets" --> app
+    windows(["Windows"]) -- "programs and<br>their connections" --> app
+    app["<b>voisin-malin.exe</b><br>decodes, links, checks"] -- "127.0.0.1 only" --> ui["App window"]
+    app -- "device list" --> disk[("Your disk")]
+```
+
+- **Discovery** asks each address for its MAC address, then looks up its name. Manufacturers come from the IEEE public registry, included in the file.
+- **Capture** uses what Windows already provides. If [Npcap](https://npcap.com) is installed, the app uses it to see ARP and IPv6 too.
+- **Programs** come from the Windows list of open connections, matched with each conversation.
+- **The window** is a local page opened in Microsoft Edge. Only your computer can reach it, with a secret token.
+
+It is written in Python with the standard library alone. There is no third-party package to trust.
+
+## Privacy and security
+
+- **Read-only.** It attacks nothing, guesses no passwords and changes nothing on your devices.
+- **Consent first.** It analyses nothing until you confirm that you have the right to.
+- **Your data stays on your PC.** The device list is kept in `%LOCALAPPDATA%\VoisinMalin`. Packets stay in memory and disappear when you close the app, unless you save them. A pcap file can contain personal information.
+- **No telemetry.** The app contacts the Internet in two cases, both of which you start: **Health** monitoring tests 1.1.1.1 or 8.8.8.8 and looks up example.com, and the `--public-ip` option asks api.ipify.org. To find device names, a scan also asks your usual DNS server.
+- **The firewall is put back.** To see received packets, the app offers an exception for its own file, then removes it when capture stops. After a crash, it removes it at the next launch.
+
+## Is it the right tool for you?
+
+| You want to | Use |
+|---|---|
+| Understand your home or small office network, on Windows, without training | **Voisin Malin** |
+| Analyse a protocol in depth | [Wireshark](https://www.wireshark.org), which decodes far more of them. Voisin Malin saves files that it opens. |
+| Monitor traffic from a Mac or Linux desktop | [Sniffnet](https://github.com/GyulyVGC/sniffnet) |
+| Block a program or a site | [Portmaster](https://github.com/safing/portmaster) or your firewall. Voisin Malin only watches. |
+
+## Tested on Windows
+
+Before each release, every feature marked "Yes" is tested in `voisin-malin.exe` itself, on Windows Server 2022 and 2025, on a small isolated network created for the test. The app window, capture, filters, programs and health checks are also tested on Windows 11 (ARM edition, where the same file runs through emulation).
 
 | Feature | Tested | Result | Known limit |
 |---|---|---|---|
-| Devices: name, IP, MAC, manufacturer, first appearance | Yes | Passed | The name checked is the PC's own. A device that doesn't announce its name stays "Sans nom" (unnamed). |
-| Alert for a new device | Yes | Passed | The first scan is the reference: everything in it is treated as known. |
+| Devices: name, IP, MAC, manufacturer, first appearance | Yes | Passed | The name checked is the PC's own. A device that doesn't announce its name stays "Unnamed". |
+| Alert for a new device | Yes | Passed | The first scan of each network is the reference: everything in it is treated as known. |
 | Capture of packets sent and received | Yes | Passed | Without Npcap: IPv4 only, and a firewall exception to accept. |
 | Filters by IP, port and protocol | Yes | Passed | |
-| Export to pcap and reading it back | Yes | Passed | The last 50,000 packets at most. |
-| Program behind each connection | Yes | Passed from 0.3 seconds | A near-instant connection can stay "inconnu" (unknown): 4 out of 5 in the test. |
-| Outage of the PC, router, DNS or provider | Yes, all four | Passed | If your router ignores the tests, the app says it can't decide between the router and the provider. |
+| Save to pcap and read it back | Yes | Passed | The last 50,000 packets at most. |
+| Program behind each connection | Yes | Passed from 0.3 seconds | A near-instant connection can stay "unknown". |
+| Outage of the PC, router, DNS or provider | Yes, all four | Passed | If your router ignores the tests, the app says that it can't decide between the router and the provider. |
 | Risky ports, with severity and fix | Yes | Passed | 37 well-known ports, not all 65,535. |
 | Fake gateway, with severity and fix | Yes | Passed | A fake gateway already in place at launch can go unnoticed. |
 | Double-click, window, closing, demo mode | Yes | Passed | |
 | Clear message without administrator rights | Yes | Passed | The real click on the Windows permission prompt can't be automated. |
-| Capture with Npcap (ARP and IPv6) | **No** | | Npcap is not installed on the test machines. |
-| A real PC with Windows 10 or 11 | **No** | | To be tested before a final release. |
+| Windows 11: window, capture, filters, programs, pcap, health | Yes | Passed | The other rows are not repeated there. |
+| Windows 10, or an ordinary PC with an Intel or AMD processor under Windows 11 | **Not yet** | | [Tell us how it goes](https://github.com/Mo3Tech/voisin-malin/issues/new/choose). |
+| Capture with Npcap (ARP and IPv6) | **Not yet** | | Npcap is not installed on the test machines. |
 
-The code's own tests also run on Windows, Linux and macOS, with Python 3.9 and 3.13, and a real capture is made on each system.
+The tests are public: [every feature](tests/essai_windows.py), [the window](tests/essai_exe.ps1), [Windows 11](tests/desktop_test.py) and [the code](tests/test_voisin.py). The code's own tests also run on Linux and macOS, with Python 3.9 and 3.13.
 
-## Limits
+## FAQ
 
-- **A PC can't see the whole network.** On a switch or on Wi-Fi, it sees its own traffic and the messages sent to everyone, not the exchanges between other devices. To see everything, you need a mirror port on the switch.
-- **Without Npcap, capture on Windows shows IPv4 only.** Voisin Malin works without it. If Npcap is already installed, the app uses it to see ARP and IPv6 too.
-- **Encrypted content stays encrypted.** You see which site a program talks to, not what it says.
-- **The manufacturer is sometimes missing.** Recent phones use a random MAC address, which reveals nothing.
-- **Wireshark decodes far more protocols.** For in-depth analysis, save as pcap and open the file in Wireshark.
-- **No alert is not a guarantee.**
+### Windows says it "protected my PC". Is the file safe?
 
-## Security and privacy
+Windows shows this for files without a paid signature. To check that yours is the original, run this in PowerShell and compare the result with the hash on the [release page](https://github.com/Mo3Tech/voisin-malin/releases/latest):
 
-- **Read-only.** Voisin Malin attacks nothing, guesses no passwords and changes nothing on your devices.
-- **Your consent first.** At first launch, it asks you to confirm that you have the right to analyse this network.
-- **Your data stays on your PC.** The device list is kept in `%LOCALAPPDATA%\VoisinMalin`. Packets stay in memory and disappear when you close the app, unless you save them. A pcap file can contain personal information.
-- **Internet only when you ask.** Starting the Santé section contacts 1.1.1.1 or 8.8.8.8, and the `--public-ip` option contacts api.ipify.org. To find device names, a scan looks up their local addresses with your usual DNS server.
-- **Firewall.** Windows Firewall hides received packets. Voisin Malin offers to add an exception for its own file only, then removes it when capture stops. After a crash, it removes it at the next launch. When run from source, the exception applies to Python.
-- **Local interface.** It opens in a Microsoft Edge window, listens only on your computer and requires a secret token.
-
-## Command line
-
-```
-voisin-malin.exe scan                                  list the devices
-voisin-malin.exe scan --json --output devices.json
-voisin-malin.exe capture --filter "dns" --write day.pcap --rotate 100 --keep 10
-voisin-malin.exe read day.pcap --filter "tls"
+```powershell
+Get-FileHash voisin-malin.exe
 ```
 
-`scan` and `capture` ask for your consent the first time. In a script, add `--autorise` to confirm that you have the right to analyse the network. Messages are in French.
+If they match, choose **More info**, then **Run anyway**. You can also [build it yourself](#build-from-source).
 
-## From source
+### Why don't I see the traffic of my other devices?
 
-You need Python 3.9 or later, and no libraries. On Linux and macOS, add `sudo` for capture.
+On Wi-Fi or behind a switch, a PC receives its own traffic and the messages sent to everyone, not the exchanges between other devices. No software can change that without attacking the network. To see everything, you need a mirror port on the switch.
 
+### Can it read my encrypted traffic?
+
+No. You see which site a program talks to, not what it says.
+
+### Why is a manufacturer missing?
+
+Recent phones use a random MAC address, which reveals nothing about the maker.
+
+### No alerts. Am I safe?
+
+Not necessarily. Voisin Malin looks for a short list of known problems. It can't detect everything.
+
+## Build from source
+
+You need Python 3.9 or later. On Linux and macOS, add `sudo` for capture.
+
+```sh
+git clone https://github.com/Mo3Tech/voisin-malin
+cd voisin-malin
+python -m voisin --demo                    # open the demo
+python -m unittest discover -s tests       # run the tests
 ```
-python -m voisin --demo                    open the demo
-python -m unittest discover -s tests       run the tests
-python build.py                            create dist/voisin-malin.pyz
-python build_exe.py                        create dist/voisin-malin.exe, on Windows with PyInstaller
+
+To create `dist/voisin-malin.exe`, on Windows:
+
+```powershell
+pip install pyinstaller
+python build_exe.py
 ```
+
+## Contributing
+
+Bug reports are welcome, above all from Windows 10 and Windows 11 PCs. [Open an issue](https://github.com/Mo3Tech/voisin-malin/issues/new/choose), and leave out names, addresses and capture files. To change the code, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-[MIT](LICENSE). The code was written for this project, from public standards.
-
-Two items come from elsewhere: the manufacturer list comes from the IEEE public registry, and `voisin-malin.exe` includes Python and the PyInstaller bootloader, each under its own open source licence.
+[MIT](LICENSE). The code was written for this project, from public standards. Two items come from elsewhere: the manufacturer list comes from the IEEE public registry, and `voisin-malin.exe` includes Python and the PyInstaller bootloader, each under its own open source licence.

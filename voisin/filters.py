@@ -28,11 +28,11 @@ def compile_filter(source):
     if not source:
         return lambda p: True
     if len(source) > 500:
-        raise FilterError("Filtre trop long.")
+        raise FilterError("The filter is too long.")
     while pos < len(source):
         m = TOKEN.match(source, pos)
         if not m:
-            raise FilterError("Caractère inattendu : « %s »" % source[pos:pos + 1])
+            raise FilterError("Unexpected character: \"%s\"" % source[pos:pos + 1])
         paren, op, quoted, word = m.groups()
         tokens.append(("(", paren) if paren else ("op", op) if op else
                       ("str", quoted) if quoted is not None else ("word", word))
@@ -41,9 +41,9 @@ def compile_filter(source):
     try:
         test = parser.either()
     except RecursionError:
-        raise FilterError("Trop de parenthèses.") from None
+        raise FilterError("Too many parentheses.") from None
     if parser.i < len(tokens):
-        raise FilterError("Il manque « et » ou « ou » avant « %s »" % tokens[parser.i][1])
+        raise FilterError("\"and\" or \"or\" is missing before \"%s\"" % tokens[parser.i][1])
     return test
 
 
@@ -84,28 +84,28 @@ class _Parser:
             return lambda p: not inner(p)
         kind, value = self.take()
         if kind is None:
-            raise FilterError("Le filtre est incomplet.")
+            raise FilterError("The filter is incomplete.")
         if value == "(" and kind == "(":
             inner = self.either()
             if self.take() != ("(", ")"):
-                raise FilterError("Il manque une parenthèse fermante.")
+                raise FilterError("A closing parenthesis is missing.")
             return inner
         if kind == "str":
             return _contains("info", value)
         if kind != "word":
-            raise FilterError("« %s » n'est pas à sa place." % value)
+            raise FilterError("\"%s\" is in the wrong place." % value)
         if value.lower() in AND | OR:
-            raise FilterError("« %s » n'est pas à sa place." % value)
+            raise FilterError("\"%s\" is in the wrong place." % value)
         name = ALIAS.get(value.lower(), value.lower())
         nxt = self.peek()
         if name in FIELDS and (nxt[0] == "op" or self.is_word({"contient", "contains"})):
             op = self.take()[1].lower()
             vkind, wanted = self.take()
             if vkind not in ("word", "str"):
-                raise FilterError("Il manque une valeur après « %s »." % value)
+                raise FilterError("A value is missing after \"%s\"." % value)
             return _contains(name, wanted) if op in ("contient", "contains") else _compare(name, op, wanted)
         if nxt[0] == "op":
-            raise FilterError("Champ inconnu : « %s ». Champs possibles : %s" % (value, ", ".join(sorted(FIELDS))))
+            raise FilterError("Unknown field: \"%s\". Available fields: %s" % (value, ", ".join(sorted(FIELDS))))
         wanted = value.upper()
         return lambda p: wanted in (p.proto.upper(), p.transport.upper())
 
@@ -136,7 +136,7 @@ def _compare(name, op, wanted):
         try:
             num = int(wanted)
         except ValueError:
-            raise FilterError("« %s » attend un nombre." % name) from None
+            raise FilterError("\"%s\" expects a number." % name) from None
         tests = {"==": lambda v: v == num, "=": lambda v: v == num, ">": lambda v: v > num,
                  "<": lambda v: v < num, ">=": lambda v: v >= num, "<=": lambda v: v <= num}
         if op == "!=":
@@ -144,12 +144,12 @@ def _compare(name, op, wanted):
         test = tests[op]
         return lambda p: any(v is not None and test(v) for v in _values(p, name))
     if op not in ("==", "=", "!="):
-        raise FilterError("« %s » accepte seulement == , != et contient." % name)
+        raise FilterError("\"%s\" only accepts ==, != and contains." % name)
     if name in ("ip", "src", "dst"):
         try:
             net = ipaddress.ip_network(wanted, strict=False)
         except ValueError:
-            raise FilterError("Adresse invalide : « %s »" % wanted) from None
+            raise FilterError("Invalid address: \"%s\"" % wanted) from None
         single = str(net.network_address) if net.num_addresses == 1 else None
 
         def match(p):

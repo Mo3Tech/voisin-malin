@@ -1,0 +1,33 @@
+name: Something doesn't work
+description: Tell us what you did and what you saw.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Leave out names, addresses and capture files. They describe someone's network, and this page is public.
+  - type: input
+    id: version
+    attributes:
+      label: Voisin Malin version
+      description: Run `voisin-malin.exe --version`, or look at the release you downloaded.
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: System
+      options: [Windows 11, Windows 10, Windows Server, Linux, macOS]
+    validations:
+      required: true
+  - type: dropdown
+    id: npcap
+    attributes:
+      label: Is Npcap installed?
+      options: ["No", "Yes", "I don't know"]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw. Copy any error message.
+    validations:
+      required: true

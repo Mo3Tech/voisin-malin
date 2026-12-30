@@ -33,7 +33,7 @@ _names = {}
 def _process_name(pid):
     """Nom du fichier du programme. Gardé une minute, car Windows réutilise les numéros."""
     if pid == 4:
-        return "Système Windows"
+        return "Windows system"
     name, until = _names.get(pid, ("", 0))
     if time.time() < until:
         return name
@@ -56,8 +56,8 @@ def _process_name(pid):
 def share(out, key, name):
     """Un port UDP peut servir à plusieurs programmes : on les nomme tous, sans en choisir un au hasard."""
     known = out.get(key, "")
-    if name and name not in known.split(" ou "):
-        out[key] = known + " ou " + name if known else name
+    if name and name not in known.split(" or "):
+        out[key] = known + " or " + name if known else name
 
 
 def _windows():
