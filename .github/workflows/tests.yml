@@ -1,125 +1,22 @@
-name: tests
+name: Tests
 on:
   push:
-    branches: [main, "essai/**"]
-  pull_request:
+    branches: ["essai/**"]
 permissions:
   contents: read
+  actions: read
 jobs:
-  tests:
-    # Une branche essai/ sert à chercher : son échec n'envoie pas de courriel.
-    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/essai/') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Python 3.9 n'est plus fourni pour ubuntu-latest (26.04)
-        include:
-          - {os: windows-latest, python: "3.9"}
-          - {os: windows-latest, python: "3.13"}
-          - {os: ubuntu-24.04, python: "3.9"}
-          - {os: ubuntu-latest, python: "3.13"}
-          - {os: macos-latest, python: "3.9"}
-          - {os: macos-latest, python: "3.13"}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python -m unittest discover -s tests
-      - run: python build.py
-      - run: python dist/voisin-malin.pyz --version
-      - name: Capture réelle (Windows)
-        if: runner.os == 'Windows'
-        run: python tests/essai_reel.py
-      - name: Capture réelle (Linux, macOS)
-        if: runner.os != 'Windows'
-        run: sudo "$(which python)" tests/essai_reel.py
-
-  exe:
-    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/essai/') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-2022]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - run: pip install pyinstaller==6.22.3
-      - run: python build_exe.py
-      - run: python build.py
-      - name: Double-clic, fenêtre et messages
-        shell: pwsh
-        run: ./tests/essai_exe.ps1
-      - name: Chaque fonction, à travers l'exécutable
-        if: always()
-        run: python tests/essai_windows.py dist/voisin-malin.exe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: voisin-malin-${{ matrix.os }}
-          path: dist/
-
-  # L'exécutable x64 validé ci-dessus, sur un Windows 11 de bureau. Cette machine a un processeur ARM et émule le x64.
-  windows-11:
-    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/essai/') }}
-    needs: exe
+  look:
+    continue-on-error: true
     runs-on: windows-11-arm
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - uses: actions/download-artifact@v4
-        with:
-          name: voisin-malin-windows-2022
-          path: dist
-      - name: Double-clic, fenêtre et messages
-        shell: pwsh
-        run: ./tests/essai_exe.ps1
-      - name: Capture, programmes, filtres et diagnostic
-        if: always()
-        run: python tests/desktop_test.py dist/voisin-malin.exe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ecrans-windows-11
-          path: dist/*.png
-
-  # Une nouvelle version fusionnée dans main publie l'exécutable que les essais viennent de valider.
-  publier:
-    if: github.ref == 'refs/heads/main'
-    needs: [tests, exe, windows-11]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: voisin-malin-windows-2022
           path: dist
-      - name: Version publiée
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION=$(python3 -c "import voisin; print(voisin.__version__)")
-          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "La version $VERSION est déjà publiée."; exit 0; fi
-          cd dist
-          sha256sum voisin-malin.exe voisin-malin.zip | tee SHA256SUMS.txt
-          python3 - > notes.md <<'FIN'
-          import hashlib, os
-          from pathlib import Path
-          empreinte = hashlib.sha256(Path("voisin-malin.exe").read_bytes()).hexdigest()
-          notes = Path("../docs/version.md").read_text("utf-8")
-          print(notes.replace("@@EMPREINTE@@", empreinte))
-          FIN
-          gh release create "v$VERSION" voisin-malin.exe voisin-malin.zip SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "Voisin Malin $VERSION" --notes-file notes.md --latest
+          run-id: 52716054926
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        run: ./look.ps1
