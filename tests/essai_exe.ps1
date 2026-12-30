@@ -20,7 +20,9 @@ Check 'message clair sans droits' ($text -match "administrateur" -and $text -not
 $text = (& $exe scan 2>&1 | Out-String)
 Check 'accord demandé en ligne de commande' ($text -match '--autorise') $text.Trim()
 
-function Window($argsList, $image) {
+# Au départ, la question du droit d'analyse assombrit le fond et rien n'est à vérifier :
+# le rouge se mesure seulement sur la démonstration.
+function Window($argsList, $image, $minRed) {
   if ($argsList) { Start-Process $exe -ArgumentList $argsList } else { Start-Process $exe }
   $win = $null
   foreach ($i in 1..60) {
@@ -39,13 +41,13 @@ function Window($argsList, $image) {
     if ($c.B -gt $c.R + 30 -and $c.B -gt 120) { $blue++ }
     if ($c.R -gt $c.B + 40 -and $c.R -gt 150) { $red++ }
   } }
-  Check "interface bleue et rouge à l'écran ($image)" ($blue -gt 200 -and $red -gt 5) "$($b.Width) x $($b.Height), $blue points bleus, $red rouges"
+  Check "interface à l'écran ($image)" ($blue -gt 200 -and $red -ge $minRed) "$($b.Width) x $($b.Height), $blue points bleus, $red rouges"
   $img.Save("$pwd\dist\$image.png")
   Check "application en marche ($image)" ($null -ne (Get-Process voisin-malin -ErrorAction SilentlyContinue))
   if ($win) { $win.CloseMainWindow() | Out-Null }
   foreach ($i in 1..20) { Start-Sleep 1; if (-not (Get-Process voisin-malin -ErrorAction SilentlyContinue)) { break } }
   Check "arrêt avec la fenêtre ($image)" ($null -eq (Get-Process voisin-malin -ErrorAction SilentlyContinue))
 }
-Window $null 'ecran-depart'
-Window '--demo' 'ecran-demo'
+Window $null 'ecran-depart' 0
+Window '--demo' 'ecran-demo' 6
 exit $bad
