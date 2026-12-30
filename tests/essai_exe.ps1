@@ -37,13 +37,13 @@ function Window($argsList, $image, $minRed) {
   $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size)
   $blue = 0; $red = 0; $all = 0; $sketch = @()
-  for ($y = 5; $y -lt $b.Height; $y += 40) { $line = ""; for ($x = 5; $x -lt $b.Width; $x += 40) {
+  for ($y = 5; $y -lt $b.Height; $y += 10) { $line = ""; for ($x = 5; $x -lt $b.Width; $x += 10) {
     $c = $img.GetPixel($x, $y)
     $all++; $dot = if ($c.GetBrightness() -gt 0.5) { '.' } else { ':' }
     if ($c.B -gt $c.R + 30 -and $c.B -gt 120) { $blue++; $dot = 'b' }
     if ($c.R -gt $c.B + 40 -and $c.R -gt 150) { $red++; $dot = 'R' }
-    $line += $dot
-  }; $sketch += $line }
+    if ($x % 40 -eq 5) { $line += $dot }
+  }; if ($y % 40 -eq 5) { $sketch += $line } }
   Check "interface on screen ($image)" ($blue / $all -gt 200 / 1296 -and $red / $all -ge $minRed / 1296) "$($b.Width) x $($b.Height), $blue blue dots, $red red"
   if ($blue / $all -le 200 / 1296 -or $red / $all -lt $minRed / 1296) {
     $sketch | ForEach-Object { "INFO  screen: $_" }
