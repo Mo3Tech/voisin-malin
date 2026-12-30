@@ -12,7 +12,7 @@ A free, open source network sniffer for Windows, explained in plain language.
 [![Latest release](https://img.shields.io/github/v/release/Mo3Tech/voisin-malin?label=release&color=1746d1)](https://github.com/Mo3Tech/voisin-malin/releases/latest)
 [![MIT License](https://img.shields.io/badge/license-MIT-1746d1)](LICENSE)
 
-<a href="https://github.com/Mo3Tech/voisin-malin/releases/latest/download/voisin-malin.exe"><img src="docs/download.png" width="260" alt="Download for Windows"></a>
+<a href="https://github.com/Mo3Tech/voisin-malin/releases/latest/download/voisin-malin.exe"><img src="docs/download.png" width="280" alt="Download for Windows"></a>
 
 One file. No installation, no account, no ads.
 
@@ -158,7 +158,7 @@ It is written in Python with the standard library alone. There is no third-party
 
 ## Tested on Windows
 
-Before each release, every feature below is tested in `voisin-malin.exe` itself, on Windows Server 2022 and 2025, on a small isolated network created for the test. The app window, capture, filters, programs and health checks are also tested on Windows 11 (ARM edition, where the same file runs through emulation).
+Before each release, every feature marked "Yes" is tested in `voisin-malin.exe` itself, on Windows Server 2022 and 2025, on a small isolated network created for the test. The app window, capture, filters, programs and health checks are also tested on Windows 11 (ARM edition, where the same file runs through emulation).
 
 | Feature | Tested | Result | Known limit |
 |---|---|---|---|
@@ -216,7 +216,13 @@ git clone https://github.com/Mo3Tech/voisin-malin
 cd voisin-malin
 python -m voisin --demo                    # open the demo
 python -m unittest discover -s tests       # run the tests
-python build_exe.py                        # create dist/voisin-malin.exe, on Windows with PyInstaller
+```
+
+To create `dist/voisin-malin.exe`, on Windows:
+
+```powershell
+pip install pyinstaller
+python build_exe.py
 ```
 
 ## Contributing
